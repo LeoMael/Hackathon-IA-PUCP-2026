@@ -1,20 +1,33 @@
-# Data de la competencia (se baja de Kaggle, no se sube a GitHub)
+# Data oficial de Kaggle (no se sube a GitHub)
 data/*
 !data/README.md
 *.npz
 *.csv
+*.zip
 
-# Caché del GFS y salidas del producto
+# Cache GFS y salidas temporales
 gfs_cache.npz
 salidas/
+outputs/
+submissions/
 
-# Python
+# Python y notebooks temporales
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
 .ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 .venv/
 venv/
 
-# Claves y entorno
+# Sistema y logs temporales
+.DS_Store
+*.log
+*.tmp
+
+# Secretos
 .env
+.env.*
 kaggle.json
