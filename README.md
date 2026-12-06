@@ -4,7 +4,7 @@ Downscaling climático de alta resolución (**GFS ~27 km → WRF 3 km**) para la
 
 > **Competencia:** [hackathon-ia-pucp-2026](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) — DSC PUCP × Grupo IA-PUCP
 
-**Resultado público verificado:** E232 obtuvo **0.50700** en Kaggle (envío `59454570`). Ver [modelo y reproducción](#modelo-de-desarrollo-seleccionado-e232).
+**Modelo seleccionado: E250 — 0.51513 en el tablero público de Kaggle** (envío `59462164`), frente a **0.50700** de E232. En las mismas 439 horas de desarrollo: `0.51207` frente a `0.50636`. Ver [reproducción de E250](#reproducir-e250).
 
 ---
 
@@ -176,9 +176,31 @@ python train/calibracion_gfs.py --data-dir data \
 
 En la nueva corrida, fijar explícitamente qué familias del notebook entran al ensamble y conservar `ensemble_weights.json`, la revisión de código, configuración y semillas. Guardar los `oof_and_test.npz` para reconstruir las predicciones del ensamble, y los pesos y el preprocesamiento para inferir con GFS nuevo. Comparar la salida con el CSV original para medir cuánto difieren; ese CSV no aporta las etiquetas privadas para calcular el puntaje de la nueva corrida.
 
-#### Modelo de desarrollo seleccionado: E232
+#### Reproducir E250
 
-El modelo predeterminado es **E232: 0.50700 en el tablero público de Kaggle** (envío `59454570`), frente a **0.50480** de E203. En las mismas 439 horas de validación local, E232 obtuvo **0.506358737** y E203 **0.504417361**. E232 mejoró los cuatro bloques. Los resultados por variable y bloque están en la [bitácora](BITACORA_EXPERIMENTOS.md#e207e234--objetivo-de-skill-superior-a-054).
+E250 combina E232 con dos predictores de la evolución regional de humedad, temperatura y viento. Estima un estado WRF a partir de las observaciones GFS de la secuencia, reinicia el filtro cuando faltan horas y conserva E232 a las 00 UTC. Los pesos solo aprenden de bloques históricos ya terminados. La inferencia utiliza el GFS horario suministrado para todo el período de Kaggle.
+
+Desde un clon nuevo, con Python 3.11 o posterior, las dependencias instaladas y los archivos oficiales en `data/`, ejecutar desde la raíz:
+
+```bash
+python -m train.prepare_cycle_history --data-dir data
+bash train/fit_e203_test.sh mos data
+bash train/fit_e203_test.sh neural data
+python -m train.predict_e203 --preset e203 --data-dir data
+python -m train.predict_e203 --preset e232 --data-dir data --member-dir outputs/e203-kaggle
+```
+
+La preparación histórica ajusta los modelos base para cada corte y comprueba los archivos existentes antes de combinar los mapas. El ajuste completo de los miembros MOS y neuronales es la parte más costosa. Si ya están disponibles los [artefactos de E232](#control-e232) (`outputs/e186-aligned/`, `outputs/e232-aligned/` y `outputs/e232-kaggle/e232/`), ejecutar directamente:
+
+```bash
+python -m train.predict_cycle --data-dir data --run-dir outputs/e250-kaggle --official-test
+```
+
+El comando comprueba ambos puntajes históricos y guarda los mapas fechados, `submission_e250.csv` y `manifest.json` en un directorio nuevo. El manifiesto contiene los resultados por bloque y hora UTC y las huellas SHA-256 de datos, pronósticos base y CSV. Sin `--official-test` solo se evalúa el histórico. [Resultados por variable y bloque](BITACORA_EXPERIMENTOS.md#e250--estado-regional-condicionado-por-la-secuencia-gfs).
+
+#### Control E232
+
+El control predeterminado de `train.ensemble_residual` es **E232: 0.50700 en el tablero público de Kaggle** (envío `59454570`), frente a **0.50480** de E203. En las mismas 439 horas de validación local, E232 obtuvo **0.506358737** y E203 **0.504417361**. E232 mejoró los cuatro bloques. Los resultados por variable y bloque están en la [bitácora](BITACORA_EXPERIMENTOS.md#e207e234--objetivo-de-skill-superior-a-054).
 
 ```bash
 python -m train.ensemble_residual --data-dir ../data --prediction-dir outputs/e232-aligned

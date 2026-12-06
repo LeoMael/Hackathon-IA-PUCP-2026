@@ -26,6 +26,21 @@ def save_fold(path, stamps, prediction):
 HISTORICAL_CONTROL = {"e203": .5044173605442993, "e232": .506358737}
 
 
+def write_validated_csv(predictions, times, data_dir, workspace, name):
+    """Use the original exporter, then check every ID and value against the sample."""
+    materialize_modules(Path(__file__).with_name("colab_v5_champion.ipynb"), workspace)
+    os.environ.update(HACKATHON_RUNTIME="local", HACKATHON_RAW_DIR=str(data_dir),
+                      HACKATHON_WORK_DIR=str(workspace))
+    sys.path.insert(0, str(workspace))
+    try:
+        from src.submission import save_submission
+        sample = data_dir / "sample_submission.csv"
+        path = save_submission(predictions, times, workspace.resolve() / name, sample_sub_path=sample, compress=False)
+        return path, validate_submission(path, sample)
+    finally:
+        sys.path.remove(str(workspace))
+
+
 def run(data_dir, run_dir, *, preset="e203", member_dir=None):
     member_dir = run_dir if member_dir is None else member_dir
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -73,14 +88,7 @@ def run(data_dir, run_dir, *, preset="e203", member_dir=None):
     notebook = Path(__file__).with_name("colab_v5_champion.ipynb")
     with TemporaryDirectory(dir=run_dir) as staging:
         workspace = Path(staging)
-        materialize_modules(notebook, workspace)
-        os.environ.update(HACKATHON_RUNTIME="local", HACKATHON_RAW_DIR=str(data_dir), HACKATHON_WORK_DIR=staging)
-        sys.path.insert(0, staging)
-        from src.submission import save_submission
-
-        sample = data_dir / "sample_submission.csv"
-        csv_path = save_submission(verified, times, workspace / output.name, sample_sub_path=sample, compress=False)
-        rows = validate_submission(csv_path, sample)
+        csv_path, rows = write_validated_csv(verified, times, data_dir, workspace, output.name)
         manifest = {
             "model": preset.upper(), "test_hours": len(stamps), "csv": output.name, "csv_rows": rows,
             "csv_sha256": file_sha256(csv_path), "historical_skill": skill, "historical_rmse": rmse.tolist(),

@@ -2458,3 +2458,22 @@ Los RMSE corresponden a E232. Para E203 fueron `8.67376 / 0.81079 / 1.54132 / 1.
 `outputs/synoptic/comparison.csv` contiene las métricas por bloque y agregadas de los 28 candidatos y el control; `outputs/synoptic/recipes-e207-e234.zip` conserva el código experimental. El CSV oficial de E232 se validó contra los **646 800 IDs** de la muestra. Archivo: `outputs/e232-kaggle/submission_e232.csv`; SHA-256: `3a71f675c272c0944529f912b93427da8fa1a05210cfc01d94e641660aba4f29`.
 
 El 6 de diciembre, Kaggle calificó el envío **59454570** de E232 con **0.50700** en el tablero público: **+0.00220** frente al envío E203 (`59452019`, **0.50480**). Quedó a **0.03300** de 0.54.
+
+### E250 · Estado regional condicionado por la secuencia GFS
+
+**Kaggle: 0.51513 público**, envío `59462164`, estado `COMPLETE`. Se usó un único envío nuevo. La mejora frente a E232 (`0.50700`) fue **+0.00813**; faltaron **0.02487** para igualar 0.54. El CSV de 646 800 filas tiene SHA-256 `8c2a4673a1fe7ca9962f8db1262856918fbfd18bdbd7749e3eab27cddf1b4285`. En la prueba con junio como test sin etiquetas, los 112 mapas de E250 coincidieron exactamente con el replay de ese bloque.
+
+En las mismas 439 horas, **E250 alcanzó 0.512070232**, frente a **0.506358737** de E232. El mayor avance se dio en la última ventana de junio. Las 21 UTC siguieron siendo la hora más difícil: `0.41827 → 0.42388`. Las 00 UTC conservaron E232 (`0.90598`).
+
+| Bloque UTC de 2024 (fin excluido) | Horas | E232 | E250 | RMSE RH (%) | T (K) | U (m/s) | V (m/s) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 5–19 may | 111 | 0.494757 | 0.499229 | 8.10837 | 0.83105 | 1.59529 | 1.43033 |
+| 19 may–2 jun | 104 | 0.524507 | 0.527356 | 8.93929 | 0.74586 | 1.48307 | 1.30067 |
+| 2–16 jun | 112 | 0.516573 | 0.524150 | 8.47569 | 0.78420 | 1.48614 | 1.32445 |
+| 16 jun–1 jul | 112 | 0.492540 | 0.500265 | 8.33938 | 0.78402 | 1.54308 | 1.49091 |
+| **Agregado E250** | **439** | | **0.512070** | **8.46315** | **0.78748** | **1.52823** | **1.39021** |
+| Agregado E232 | 439 | 0.506359 | | 8.58870 | 0.80675 | 1.53794 | 1.40054 |
+
+**Qué cambió.** Se estimó la dinámica conjunta de los modos espaciales de GFS y WRF con datos anteriores a cada corte. En inferencia se observa solo GFS. El predictor regional usa direcciones del GFS que coinciden en su respuesta WRF entre dos grupos de días. El local incluye la tendencia de los cuatro campos corregida por advección. Ambos promedian un ajuste general y otro que distingue días más secos y de mayor amplitud térmica. E250 incorpora esos mapas a E232 con pesos por escala estimados tras cada bloque; la primera ventana de abril usa E186 para inicializar los pesos y no se puntúa.
+
+**Selección.** Un kernel de transporte no mejoró E232. La mezcla fija del primer modelo de estado con E232 alcanzó `0.509312`; con regularización de las observaciones y selección de modos regionales llegó a `0.510196`. El ensamble por escalas con continuidad entre días alcanzó `0.511981`; promediar además los ajustes por régimen produjo E250. Los cuatro cortes se reutilizaron para elegir la receta. En 2 000 remuestreos pareados de tres fechas consecutivas por bloque (circulares, semilla 250), el intervalo descriptivo de la ganancia fue `+0.00407 a +0.00729`: no es una predicción del tablero.
