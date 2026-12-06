@@ -11,6 +11,10 @@ salidas/
 outputs/
 submissions/
 
+# Herramientas locales de desarrollo
+/.atl/
+/graphify-out/
+
 # Python y notebooks temporales
 __pycache__/
 *.py[cod]
