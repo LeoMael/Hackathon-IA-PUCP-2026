@@ -2477,3 +2477,17 @@ En las mismas 439 horas, **E250 alcanzó 0.512070232**, frente a **0.506358737**
 **Qué cambió.** Se estimó la dinámica conjunta de los modos espaciales de GFS y WRF con datos anteriores a cada corte. En inferencia se observa solo GFS. El predictor regional usa direcciones del GFS que coinciden en su respuesta WRF entre dos grupos de días. El local incluye la tendencia de los cuatro campos corregida por advección. Ambos promedian un ajuste general y otro que distingue días más secos y de mayor amplitud térmica. E250 incorpora esos mapas a E232 con pesos por escala estimados tras cada bloque; la primera ventana de abril usa E186 para inicializar los pesos y no se puntúa.
 
 **Selección.** Un kernel de transporte no mejoró E232. La mezcla fija del primer modelo de estado con E232 alcanzó `0.509312`; con regularización de las observaciones y selección de modos regionales llegó a `0.510196`. El ensamble por escalas con continuidad entre días alcanzó `0.511981`; promediar además los ajustes por régimen produjo E250. Los cuatro cortes se reutilizaron para elegir la receta. En 2 000 remuestreos pareados de tres fechas consecutivas por bloque (circulares, semilla 250), el intervalo descriptivo de la ganancia fue `+0.00407 a +0.00729`: no es una predicción del tablero.
+
+### Y01–Y05 · Ajustes de la capa de mezcla de E250 (rama `mejora/y-viento-21utc`)
+
+**Infraestructura.** `train/y_cache_experts.py` calcula una sola vez los cuatro expertos de `cycle_experts` por periodo (incluido el test oficial) y los guarda en `outputs/y-cache/experts/` (~40 min). `train/y_blend.py` reproduce la capa `ScaleBlend` desde esa caché en ~4 s y verifica el control: **E250 = 0.512070** en las mismas 439 horas, idéntico a `predict_cycle`. Skill de E250 por hora UTC: 00 `0.906`, 03 `0.535`, 06 `0.478`, 09 `0.451`, 12 `0.456`, 15 `0.517`, 18 `0.515`, 21 `0.424`.
+
+| ID | Cambio (todo lo demás igual a E250) | Mejor resultado (439 h) | Decisión |
+|---|---|---|---|
+| Y01 | Penalización ridge de `ScaleBlend` (0.05–0.25) y encogimiento hacia el prior (`mix` 0.6–1.0, E250 = 0.75) | `mix=0.6`: **+0.000053** (3/4) | No promover: dentro del ruido. Menos encogimiento empeora. |
+| Y02 | Peso interno de cada par de expertos (0.3/0.7 en lugar de 0.5) | **−0.000001** | Descartar: el 50/50 ya es óptimo. |
+| Y03 | `ScaleBlend` separado por grupos de horas UTC (21 sola, dos mitades, cuatro grupos), con y sin 50 % del global | cuatro grupos + 50 % global: **+0.000113** (4/4); 21 UTC `0.42388 → 0.42415` | No promover: mejora consistente pero de magnitud despreciable. |
+| Y04 | Ganancia por variable (y por hora) sobre la corrección `E250 − base`, aprendida de bloques previos | **−0.000357** en el mejor caso | Descartar: amplificar o atenuar la corrección empeora. |
+| Y05 | Restar el error medio pasado por celda (y por hora), con y sin decaimiento | **−0.000712** en el mejor caso; empeora 2–3 de 4 bloques | Descartar: el sesgo residual de E250 no persiste entre bloques. |
+
+**Conclusión.** La capa de mezcla de E250 está saturada: ningún ajuste supera +0.00012, muy por debajo del umbral de +0.002 para justificar un envío. Las 21 UTC no mejoran con pesos propios. Una ganancia real requiere información nueva (otro experto o miembro base), no reponderar los existentes. No se consumieron envíos de Kaggle.
