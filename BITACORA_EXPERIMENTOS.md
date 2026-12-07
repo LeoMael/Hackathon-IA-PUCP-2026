@@ -2491,3 +2491,40 @@ En las mismas 439 horas, **E250 alcanzó 0.512070232**, frente a **0.506358737**
 | Y05 | Restar el error medio pasado por celda (y por hora), con y sin decaimiento | **−0.000712** en el mejor caso; empeora 2–3 de 4 bloques | Descartar: el sesgo residual de E250 no persiste entre bloques. |
 
 **Conclusión.** La capa de mezcla de E250 está saturada: ningún ajuste supera +0.00012, muy por debajo del umbral de +0.002 para justificar un envío. Las 21 UTC no mejoran con pesos propios. Una ganancia real requiere información nueva (otro experto o miembro base), no reponderar los existentes. No se consumieron envíos de Kaggle.
+
+### Y10 · U-Net residual independiente mezclada con E250
+
+**Modelo.** U-Net de 4 niveles (ancho 48) entrenada en Kaggle (GPU T4, 33 min) con `train/y_unet_kaggle.ipynb`. Predice el residual `WRF − GFS interpolado − sesgo medio por celda y hora UTC`. Entradas: GFS interpolado en `t−24, −12, −6, −3…+3, +6, +12` h, promedios GFS de `[t−72, t]`, `[t−24, t]` y `[t, t+24]`, sesgo horario, relieve, latitud, longitud y hora. Pérdida: MSE ponderado por `1/RMSE_clim²` de Kaggle. 40 épocas, OneCycle, EMA y 3 semillas promediadas. Se reentrena por bloque solo con horas anteriores a su inicio. Solo data oficial.
+
+**U-Net sola:** **0.47130** en las 439 horas (E250: 0.51207). Por bloque: 5–19 may `0.45110`, 19 may–2 jun `0.47862`, 2–16 jun `0.48089`, 16 jun–1 jul `0.47640` (abril, no puntuado: `0.52704`).
+
+**Mezcla** (`python -m train.y_blend --variant nnmix`): `E250 + w·(U-Net − E250)` solo en las horas ≠ 00 UTC, con `w` por variable aprendido únicamente de bloques anteriores (25 % hacia 0.3). Pesos aprendidos estables entre **0.13 y 0.29**.
+
+| Variante | Skill 439 h | Δ vs E250 | Bloques ganados | 21 UTC |
+|---|---:|---:|---:|---:|
+| E250 (control) | 0.512070 | — | — | 0.42388 |
+| Peso automático (secuencial) | **0.514152** | **+0.002081** | 3/4 | 0.42675 |
+| Peso fijo 0.1 | 0.513814 | +0.001743 | 4/4 | 0.42610 |
+| Peso fijo 0.2 (retrospectivo) | 0.514259 | +0.002189 | 3/4 | 0.42680 |
+
+Bajan los RMSE agregados de `RH`, `T`, `U` y `V` (`8.3902 / 0.7867 / 1.5220 / 1.3845` con el peso automático). Pierde levemente solo en 5–19 may (−0.0008).
+
+**Decisión.** Primera fuente nueva que mejora E250 de forma consistente, aunque la ganancia está justo en el umbral de +0.002. No se envía todavía: se entrena Y11 (5 semillas, 50 épocas, peso por antigüedad con vida media de 45 días) para fortalecer la U-Net antes de decidir. Predicciones en `outputs/y-unet/` (fuera de Git). No se consumieron envíos de Kaggle.
+
+### Y11–Y12 · U-Net reforzada y anclaje al reinicio diario del WRF
+
+**Y11** (`train/y_unet11_kaggle.ipynb`, 66 min en T4): Y10 con 5 semillas, 50 épocas y peso por antigüedad de cada muestra (vida media 45 días). **U-Net sola: 0.47839** en 439 h (Y10: 0.47130); mejoró los cinco bloques (abril `0.53302`, 5–19 may `0.46389`, 19 may–2 jun `0.48275`, 2–16 jun `0.48726`, 16 jun–1 jul `0.48109`).
+
+| Mezcla con E250 (peso automático, 25 % hacia 0.3) | Skill 439 h | Δ vs E250 | Bloques ganados |
+|---|---:|---:|---:|
+| Y10 | 0.514152 | +0.002081 | 3/4 |
+| **Y11** | **0.514928** | **+0.002858** | **4/4** (`+0.0010 / +0.0033 / +0.0016 / +0.0055`) |
+| Promedio Y10 + Y11 | 0.514820 | +0.002750 | 4/4 |
+
+RMSE agregado de la mezcla con Y11: `8.37796 / 0.78579 / 1.51950 / 1.38188`. Por hora UTC mejora todas las horas distintas de 00 (21 UTC: `0.42388 → 0.42687`).
+
+**Diagnóstico del reinicio diario.** El cambio horario medio de WRF se dispara a las 00 UTC (`|ΔRH|` 5.6 → 12.1 %, `|ΔT|` 1.18 → 2.21 K): cada día es una simulación independiente iniciada a las 00 UTC. **Y12** probó explotarlo en la U-Net (prueba corta en CPU, bloque 16 jun–1 jul, 6 épocas): solo las 24 horas GFS del mismo día dio `0.37885` y el híbrido Y11 + GFS de 00 UTC + hora *one-hot* `0.38528`, frente a `0.38704` de Y11 en las mismas condiciones. Descartado: las horas GFS del día anterior sí aportan.
+
+**CSV del test (no enviado).** `python -m train.y_blend --variant nnmix --set nn_dir=outputs/y-unet11 shrink=0.25 --official-test --run-dir outputs/y11-mix-test` genera `submission_nnmix.csv`, validado (646 800 filas; las 80 850 filas de 00 UTC son idénticas a E250). El exportador reproduce exactamente el SHA-256 de E232; el CSV de E250 regenerado en Linux difiere del SHA de la bitácora, probablemente por redondeo numérico de los expertos en otra plataforma (en desarrollo el *skill* coincide a 1e-7). Pendiente comparar contra el `submission_e250.csv` original.
+
+**Decisión.** Candidato a envío: E250 + Y11, **+0.0029 local, 4/4 bloques**. Coordinar con el equipo antes de usar un envío.

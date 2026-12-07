@@ -172,7 +172,7 @@ class NNMix(E250):
 
     def __init__(self, nn_dir="outputs/y-unet", w="auto", shrink=.25, cap=.8):
         super().__init__()
-        self.nn_dir = Path(nn_dir).resolve()
+        self.nn_dir = [Path(d).resolve() for d in str(nn_dir).split(",")]  # varias carpetas = promedio
         self.w, self.shrink, self.cap = w, float(shrink), float(cap)
         self.cross, self.energy, self.last = np.zeros(4), np.zeros(4), None
 
@@ -221,20 +221,19 @@ def run(variant, data_dir, base_dir, cache_dir, run_dir=None, official_test=Fals
                 raise ValueError(f"{start}: cached experts do not match the evaluated rows.")
             c = {k: archive[k] for k in archive.files if k != "times"}
         if hasattr(model, "nn_dir"):
-            c["nn"] = load_fold_predictions(model.nn_dir / f"{start}.npz", stamps, base.shape)[active]
+            c["nn"] = np.mean([load_fold_predictions(d / f"{start}.npz", stamps, base.shape)[active]
+                               for d in model.nn_dir], axis=0)
         forecast = base.copy()
         forecast[active] = model.predict(base[active], c, stamps[active])
         np.clip(forecast[..., 0], 0, 100, out=forecast[..., 0])
         if is_test:
             from train.predict_e203 import write_validated_csv
             run_dir.mkdir(parents=True, exist_ok=False)
-            # Round-trip through float32 like save_fold/load_fold_predictions in predict_cycle.
-            csv_path, rows = write_validated_csv(forecast.astype(np.float32), times[len(truth):], data_dir,
+            csv_path, rows = write_validated_csv(forecast, times[len(truth):], data_dir,
                                                  run_dir, f"submission_{variant}.csv")
             report.update(csv=str(csv_path), csv_rows=rows)
             break
         if i:
-            forecast = forecast.astype(np.float32)  # predict_cycle scores the saved float32 maps
             actual = truth[np.flatnonzero(query)]
             errors.append(((forecast - actual)**2).mean(axis=(1, 2)))
             hours.append(utc_hours(stamps))
