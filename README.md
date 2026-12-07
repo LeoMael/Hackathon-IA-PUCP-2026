@@ -290,10 +290,18 @@ python app/ejemplo_producto.py
 ## Entregables (cierre: mar 8 dic 2026, 23:59 hora Lima)
 
 - [ ] `train/submission_notebook.ipynb` reproducible de principio a fin con salidas guardadas
+  - Pendiente para E250 y para Y11. Hoy la reproducción son los comandos de [Reproducir E250](#reproducir-e250) y [Reproducir Y11](#reproducir-y11-e250--u-net), no un notebook único.
 - [ ] Pesos del modelo final en `models/` (<100 MB o enlace público Drive/HF)
+  - Ningún modelo tiene pesos en el repositorio. Los MOS de E250 no se serializan, los checkpoints de las redes quedaron en `outputs/` (fuera de Git) y los del `v5` original se perdieron.
+  - La U-Net de Y11 tampoco guarda pesos todavía: falta una corrida que guarde `state_dict` y normalización.
+  - Ojo: `.gitignore` excluye todo `*.npz`; guardar pesos como `.pt` y la normalización como `.json`.
 - [ ] Producto funcional en `app/` cargando esos mismos pesos
+  - `app/` sigue igual que la plantilla. Debe usar el mismo modelo de la submission final: decidir cuál de las 2 finales es la que usa la app.
+- [ ] Dos submissions finales elegidas en Kaggle antes del cierre
+  - Mejor público hasta ahora: Y11 (E250 + U-Net), `0.51764`, envío `59510685`. Opción conservadora: E250, `0.51513`.
 - [ ] `REPORTE_PRODUCTO.md` completo
 - [ ] `README.md` final con instrucciones del producto y link al video pitch
+- [ ] Repositorio público y video accesible sin pedir permiso
 
 ---
 
