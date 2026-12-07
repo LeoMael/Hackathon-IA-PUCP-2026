@@ -2528,3 +2528,7 @@ RMSE agregado de la mezcla con Y11: `8.37796 / 0.78579 / 1.51950 / 1.38188`. Por
 **CSV del test (no enviado).** `python -m train.y_blend --variant nnmix --set nn_dir=outputs/y-unet11 shrink=0.25 --official-test --run-dir outputs/y11-mix-test` genera `submission_nnmix.csv`, validado (646 800 filas; las 80 850 filas de 00 UTC son idénticas a E250). El exportador reproduce exactamente el SHA-256 de E232; el CSV de E250 regenerado en Linux difiere del SHA de la bitácora, probablemente por redondeo numérico de los expertos en otra plataforma (en desarrollo el *skill* coincide a 1e-7). Pendiente comparar contra el `submission_e250.csv` original.
 
 **Decisión.** Candidato a envío: E250 + Y11, **+0.0029 local, 4/4 bloques**. Coordinar con el equipo antes de usar un envío.
+
+### Y11 · Envío a Kaggle y resultado público
+
+**Kaggle: 0.51764 público**, envío `59510685` (`submission_nnmix.csv`, 7 dic 2026), estado `COMPLETE`. Mejora de **+0.00251** frente a E250 (`0.51513`), en línea con la ganancia local (**+0.00286** en 439 horas). El público siguió a la validación local, como en E203, E232 y E250. SHA-256 del CSV: `1212d36208ec53b15c8455012f10e9e7508db70c6c4ba719cedf2493912f0bf8`. Se usó un único envío.

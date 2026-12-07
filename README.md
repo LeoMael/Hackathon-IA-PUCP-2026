@@ -4,7 +4,7 @@ Downscaling climático de alta resolución (**GFS ~27 km → WRF 3 km**) para la
 
 > **Competencia:** [hackathon-ia-pucp-2026](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) — DSC PUCP × Grupo IA-PUCP
 
-**Modelo seleccionado: E250 — 0.51513 en el tablero público de Kaggle** (envío `59462164`), frente a **0.50700** de E232. En las mismas 439 horas de desarrollo: `0.51207` frente a `0.50636`. Ver [reproducción de E250](#reproducir-e250).
+**Mejor envío público: Y11 (E250 + U-Net) — 0.51764** (envío `59510685`), frente a **0.51513** de E250 (envío `59462164`). En las mismas 439 horas de desarrollo: `0.51493` frente a `0.51207`. Ver [reproducción de Y11](#reproducir-y11-e250--u-net) y [reproducción de E250](#reproducir-e250).
 
 ---
 
@@ -175,6 +175,36 @@ python train/calibracion_gfs.py --data-dir data \
 ```
 
 En la nueva corrida, fijar explícitamente qué familias del notebook entran al ensamble y conservar `ensemble_weights.json`, la revisión de código, configuración y semillas. Guardar los `oof_and_test.npz` para reconstruir las predicciones del ensamble, y los pesos y el preprocesamiento para inferir con GFS nuevo. Comparar la salida con el CSV original para medir cuánto difieren; ese CSV no aporta las etiquetas privadas para calcular el puntaje de la nueva corrida.
+
+#### Reproducir Y11 (E250 + U-Net)
+
+Y11 mezcla E250 con una U-Net independiente. La U-Net predice el residual `WRF − GFS interpolado − sesgo por celda y hora UTC` a partir del GFS en `t−24…t+12` h, promedios de 24–72 h, relieve y hora; se entrena en Kaggle por bloque, solo con horas anteriores. La mezcla, `E250 + w·(U-Net − E250)` fuera de las 00 UTC, aprende un peso por variable solo con bloques ya terminados (0.13–0.29). Detalle en la [bitácora](BITACORA_EXPERIMENTOS.md#y11y12--u-net-reforzada-y-anclaje-al-reinicio-diario-del-wrf).
+
+Requisitos: `data/` oficial y los artefactos de E250 en `outputs/` (`e186-aligned/`, `e232-aligned/`, `e232-kaggle/e232/`; ver [Reproducir E250](#reproducir-e250)).
+
+```bash
+# 1. Expertos de E250 en caché (una sola vez, ~40 min en CPU) y control desde la caché (~4 s)
+python -m train.y_cache_experts --data-dir data
+python -m train.y_blend --variant e250                      # debe dar 0.512070
+
+# 2. U-Net: correr train/y_unet11_kaggle.ipynb en Kaggle (GPU T4, ~66 min, Save & Run All)
+#    y descomprimir su salida y_unet11_outputs.zip en outputs/y-unet11/
+mkdir -p outputs/y-unet11 && unzip y_unet11_outputs.zip -d outputs/y-unet11
+
+# 3. Mezcla en las 439 horas de desarrollo y CSV del test oficial (no envía nada)
+python -m train.y_blend --variant nnmix --set nn_dir=outputs/y-unet11 shrink=0.25   # 0.514928
+python -m train.y_blend --variant nnmix --set nn_dir=outputs/y-unet11 shrink=0.25 \
+  --official-test --run-dir outputs/y11-mix-test
+python train/check_submission.py outputs/y11-mix-test/submission_nnmix.csv --sample data/sample_submission.csv
+```
+
+| Modelo | Desarrollo (439 h) | Público Kaggle | Envío |
+|---|---:|---:|---|
+| E250 | 0.51207 | 0.51513 | `59462164` |
+| U-Net Y11 sola | 0.47839 | — | — |
+| **Y11 = E250 + U-Net** | **0.51493** | **0.51764** | `59510685` |
+
+Limitaciones de reproducibilidad: el entrenamiento en GPU no es bit a bit determinista (cuDNN), así que una nueva corrida de la U-Net da predicciones muy cercanas pero no idénticas; el CSV enviado tiene SHA-256 `1212d36208ec53b15c8455012f10e9e7508db70c6c4ba719cedf2493912f0bf8`. El notebook todavía no guarda los pesos de la U-Net en `models/`.
 
 #### Reproducir E250
 
