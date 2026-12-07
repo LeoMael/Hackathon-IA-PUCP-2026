@@ -166,7 +166,36 @@ class Gain(E250):
         super().observe(base, c, truth, stamps)
 
 
-VARIANTS = {"e250": E250, "tuned": Tuned, "pairing": Pairing, "grouped": Grouped, "gain": Gain}
+class NNMix(E250):
+    """Y10: mezcla E250 con un modelo externo (p. ej. la U-Net de Kaggle).
+    w='auto' aprende un peso por variable solo con bloques anteriores; un número fija el peso."""
+
+    def __init__(self, nn_dir="outputs/y-unet", w="auto", shrink=.25, cap=.8):
+        super().__init__()
+        self.nn_dir = Path(nn_dir).resolve()
+        self.w, self.shrink, self.cap = w, float(shrink), float(cap)
+        self.cross, self.energy, self.last = np.zeros(4), np.zeros(4), None
+
+    def weights(self):
+        if self.w != "auto":
+            return np.full(4, float(self.w))
+        if not self.energy.any():
+            return np.full(4, .3)
+        return (1 - self.shrink) * np.clip(self.cross / self.energy, 0, self.cap) + self.shrink * .3
+
+    def predict(self, base, c, stamps):
+        e250 = super().predict(base, c, stamps)
+        self.last = e250
+        return e250 + self.weights() * (c["nn"] - e250)
+
+    def observe(self, base, c, truth, stamps):
+        d = c["nn"] - self.last
+        self.cross += np.sum(d * (truth - self.last), axis=(0, 1, 2), dtype=np.float64)
+        self.energy += np.sum(d * d, axis=(0, 1, 2), dtype=np.float64)
+        super().observe(base, c, truth, stamps)
+
+
+VARIANTS = {"e250": E250, "tuned": Tuned, "pairing": Pairing, "grouped": Grouped, "gain": Gain, "nnmix": NNMix}
 
 
 def run(variant, data_dir, base_dir, cache_dir, run_dir=None, official_test=False, params=None):
@@ -191,6 +220,8 @@ def run(variant, data_dir, base_dir, cache_dir, run_dir=None, official_test=Fals
             if not np.array_equal(archive["times"], stamps):
                 raise ValueError(f"{start}: cached experts do not match the evaluated rows.")
             c = {k: archive[k] for k in archive.files if k != "times"}
+        if hasattr(model, "nn_dir"):
+            c["nn"] = load_fold_predictions(model.nn_dir / f"{start}.npz", stamps, base.shape)[active]
         forecast = base.copy()
         forecast[active] = model.predict(base[active], c, stamps[active])
         np.clip(forecast[..., 0], 0, 100, out=forecast[..., 0])
