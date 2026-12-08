@@ -24,7 +24,7 @@
   const estado = {
     datos: null, modo: "vivo", servidor: false, perfil: PERFIL_DEFECTO, horizonte: 72, cultivo: "todos", fuente: "3km",
     dia: null,            // null = el mapa muestra el horizonte; número = un día concreto
-    seleccion: null, temporal: null,   // temporal: punto del mapa inspeccionado (no se guarda)
+    seleccion: null, temporal: null, climaAbierto: false,   // temporal: punto del mapa inspeccionado (no se guarda)
     compartido: { parcelas: [], reportes: [], etapas: {}, obs: {} },
     graficos: [],
   };
@@ -49,6 +49,52 @@
   function hace(iso) {
     const h = (Date.now() - new Date(iso).getTime()) / 3.6e6;
     return h < 1 ? "hace menos de 1 h" : h < 48 ? `hace ${Math.round(h)} h` : `hace ${Math.round(h / 24)} días`;
+  }
+
+  /* ---------- ayudas (?), avisos y confirmaciones dentro de la página ---------- */
+  const AYUDA = {
+    riesgo: "Se calcula con el clima a 3 km. Cuenta las horas seguidas con humedad de 90 % o más y temperatura entre 5 y 15 °C: Bajo desde 4 h, Medio desde 6 h, Alto desde 10 h.",
+    ventana: "Las horas de más riesgo: la racha más larga de horas favorables para la roya en el período elegido, en hora de Lima. Es cuando el clima más ayuda a que la roya infecte.",
+    global: "El mismo cálculo con el pronóstico global (GFS, celdas de 27 km), sin nuestro modelo. Sirve para ver qué cambia con el detalle de 3 km.",
+    revisar: "La humedad del modelo tiene un margen de error de ±8,5 %. Con ese margen, el riesgo podría ser mayor: conviene mirar la chacra.",
+    dias: "Cada día cuenta la racha más larga de horas favorables que empieza ese día (una noche húmeda se cuenta entera). Los síntomas de una infección suelen verse 1 a 3 semanas después.",
+  };
+
+  function mostrarGlobo(boton) {
+    const g = document.getElementById("globo");
+    if (!g.hidden && g.dataset.de === boton.dataset.info) { g.hidden = true; return; }
+    g.textContent = AYUDA[boton.dataset.info] || "";
+    g.dataset.de = boton.dataset.info;
+    g.hidden = false;
+    const r = boton.getBoundingClientRect(), ancho = Math.min(280, window.innerWidth - 16);
+    g.style.width = ancho + "px";
+    g.style.left = Math.max(8, Math.min(window.innerWidth - ancho - 8, r.left + r.width / 2 - ancho / 2)) + "px";
+    g.style.top = (r.bottom + 8) + "px";
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest(".info");
+    if (b) { e.stopPropagation(); e.preventDefault(); mostrarGlobo(b); return; }
+    document.getElementById("globo").hidden = true;
+  }, true);
+  window.addEventListener("scroll", () => { document.getElementById("globo").hidden = true; }, true);
+
+  function info(clave) { return `<button type="button" class="info" data-info="${clave}" aria-label="Más información">?</button>`; }
+
+  function aviso(texto, tipo = "ok") {
+    const caja = document.createElement("div");
+    caja.className = `aviso-toast ${tipo}`;
+    caja.textContent = texto;
+    document.getElementById("avisos").appendChild(caja);
+    setTimeout(() => { caja.classList.add("saliendo"); setTimeout(() => caja.remove(), 300); }, tipo === "error" ? 6000 : 3500);
+  }
+
+  function confirmar(texto, boton = "Quitar") {
+    const d = document.getElementById("dlg-confirmar");
+    document.getElementById("confirmar-texto").textContent = texto;
+    document.getElementById("confirmar-si").textContent = boton;
+    d.returnValue = "";
+    d.showModal();
+    return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue === "si"), { once: true }));
   }
 
   /* ---------- almacén: servidor (compartido) o este navegador ---------- */
@@ -100,8 +146,10 @@
   };
 
   async function guardarYRender(promesa) {
-    try { await promesa; } catch (e) { alert("No se pudo guardar: " + e.message); }
+    let ok = true;
+    try { await promesa; } catch (e) { ok = false; aviso("No se pudo guardar: " + e.message, "error"); }
     render();
+    return ok;
   }
 
   /* ---------- niveles desde las matrices de celdas (parcelas sin serie, puntos inspeccionados) ---------- */
@@ -247,7 +295,7 @@
   function renderBarra() {
     const d = estado.datos;
     const fuente = estado.modo === "demo" ? "caso histórico (data oficial)" : d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : "Open-Meteo en vivo";
-    document.getElementById("emision").innerHTML = `Pronóstico GFS desde <b>${fmtCompleto.format(fechaUTC(d.emision_utc))}</b> · fuente: ${fuente}`;
+    document.getElementById("emision").innerHTML = `Pronóstico desde <b>${fmtCompleto.format(fechaUTC(d.emision_utc))}</b> · fuente: ${fuente}`;
     const enlace = document.getElementById("enlace-caso");
     if (estado.modo === "demo") { enlace.textContent = "Volver al pronóstico de hoy"; enlace.href = location.pathname; }
     document.getElementById("bienvenida-caso").hidden = estado.modo === "demo";
@@ -258,7 +306,7 @@
       aviso.classList.add("historico");
       aviso.innerHTML = `<strong>${esc(d.caso.titulo).toUpperCase()}.</strong> Clima real de la data oficial: la capa de 3 km es la ${esc(d.caso.capa_3km)} y la de 27 km, el GFS de esos días. ` +
         `Las parcelas son de demostración. <a href="${location.pathname}">Volver al pronóstico de hoy</a>`;
-    } else if (provisional) aviso.innerHTML = "<strong>MODELO PROVISIONAL.</strong> El clima es el GFS real de hoy, pero la capa de 3 km todavía no usa el modelo de Kaggle: es el GFS interpolado con corrección de temperatura por altura. Por eso casi no difiere del GFS.";
+    } else if (provisional) aviso.innerHTML = "<strong>MODELO PROVISIONAL.</strong> El pronóstico es el real de hoy, pero la capa de 3 km todavía no usa nuestro modelo final: es el pronóstico global interpolado, con la temperatura corregida por altura. Por eso casi no difiere del global.";
     const sel = document.getElementById("horizonte");
     sel.innerHTML = d.horizontes.map((h) => `<option value="${h}" ${h === estado.horizonte ? "selected" : ""}>${h === 120 ? "5 días" : h + " h"}</option>`).join("");
   }
@@ -317,8 +365,8 @@
     document.getElementById("resumen").innerHTML = renderQueHacer(lista) + `<div class="comparacion-gfs">` +
       `Con el pronóstico global (GFS, 27 km) entrarían en alerta <b>${alertaG.length} de ${lista.length}</b> parcelas; ` +
       `a 3 km, <b>${alerta3.length}</b>` +
-      (nuevas || evitadas ? ` (${[nuevas ? `${nuevas} que el GFS no veía` : "", evitadas ? `${evitadas} falsa${evitadas > 1 ? "s" : ""} alarma${evitadas > 1 ? "s" : ""} evitada${evitadas > 1 ? "s" : ""}` : ""].filter(Boolean).join(" y ")})` : "") +
-      `.<br><span class="ayuda">En toda la zona evaluada: ${zona(c.nivel_3km[k])} % de celdas en alerta a 3 km frente a ${zona(c.nivel_gfs[k])} % con GFS.` +
+      (nuevas || evitadas ? ` (${[nuevas ? `${nuevas} que el global no veía` : "", evitadas ? `${evitadas} falsa${evitadas > 1 ? "s" : ""} alarma${evitadas > 1 ? "s" : ""} evitada${evitadas > 1 ? "s" : ""}` : ""].filter(Boolean).join(" y ")})` : "") +
+      `.<br><span class="ayuda">En toda la zona evaluada: ${zona(c.nivel_3km[k])} % de la zona en alerta a 3 km frente a ${zona(c.nivel_gfs[k])} % con el global.` +
       (nRep ? ` Roya reportada en campo: <b>${nRep}</b> punto${nRep > 1 ? "s" : ""} (últimas 3 semanas).` : "") + `</span></div>`;
     document.querySelectorAll("#resumen [data-ir]").forEach((b) => b.addEventListener("click", () => seleccionar(b.dataset.ir, true)));
   }
@@ -331,11 +379,19 @@
 
   function renderTabla(lista) {
     const tbody = document.querySelector("#tabla tbody");
+    if (!lista.length) {
+      const filtro = estado.cultivo !== "todos";
+      tbody.innerHTML = `<tr class="vacia"><td colspan="6"><b>${filtro ? `No hay parcelas de ${estado.cultivo}.` : "Todavía no hay parcelas."}</b><br>` +
+        `${filtro ? "Cambie el filtro de cultivo o añada una." : "Toque su chacra en el mapa y elija «Añadir parcela», o use su ubicación si está en el campo."}` +
+        `<div class="acciones"><button type="button" class="boton secundario" id="vacia-ubicacion">Usar mi ubicación</button></div></td></tr>`;
+      document.getElementById("vacia-ubicacion").addEventListener("click", pedirUbicacion);
+      return;
+    }
     tbody.innerHTML = lista.map((p) => {
       const etiquetas = [
         p.conRoya ? `<span class="etiqueta foco">roya ${p.reporte ? "reportada" : "observada"}</span>` : "",
         p.horasFoco ? `<span class="etiqueta foco">viento de foco · ${p.horasFoco} h</span>` : "",
-        p.revisar ? `<span class="etiqueta campo">revisar campo</span>` : "",
+        p.revisar ? `<span class="etiqueta campo" title="${AYUDA.revisar}">revisar campo</span>` : "",
       ].join("");
       const opciones = Object.entries(ETAPAS).map(([k, v]) => `<option value="${k}" ${k === p.etapa ? "selected" : ""}>${v}</option>`).join("");
       return `<tr data-id="${esc(p.id)}" class="${p.id === estado.seleccion && !estado.temporal ? "seleccionada" : ""}">
@@ -371,29 +427,31 @@
   function franjaDias(p) {
     if (!p.por_dia || !p.por_dia.length) return "";
     return `<div class="dias-parcela">
-      <h4>Riesgo por día <span class="ayuda">· clic en un día para verlo en el mapa</span></h4>
+      <h4>Riesgo por día ${info("dias")} <span class="ayuda">· clic en un día para verlo en el mapa</span></h4>
       <div class="franja-dias">${p.por_dia.map((d, k) => `
-        <button type="button" class="dia ${estado.dia === k ? "activo" : ""}" data-dia="${k}" aria-label="${etiquetaDia(k)}: riesgo ${NIVEL[d.nivel_3km]} a 3 km, ${NIVEL[d.nivel_gfs]} con GFS">
+        <button type="button" class="dia ${estado.dia === k ? "activo" : ""}" data-dia="${k}" aria-label="${etiquetaDia(k)}: riesgo ${NIVEL[d.nivel_3km]} a 3 km, ${NIVEL[d.nivel_gfs]} con el pronóstico global">
           <span class="dia-nombre">${etiquetaDia(k)}</span>
           <span class="dia-nivel n${d.nivel_3km}">${NIVEL[d.nivel_3km]}</span>
           <span class="dia-extra">${d.horas ? d.horas + " h" : "&nbsp;"}${d.revisar_campo ? " · revisar" : ""}</span>
-          <span class="dia-gfs">GFS: ${d.nivel_gfs ? NIVEL[d.nivel_gfs] : "—"}</span>
+          <span class="dia-gfs">Global: ${d.nivel_gfs ? NIVEL[d.nivel_gfs] : "—"}</span>
         </button>`).join("")}</div>
-      <p class="ayuda">Cada día cuenta la racha más larga de horas favorables que empieza ese día (una noche húmeda se cuenta entera). Los síntomas de una infección suelen verse 1 a 3 semanas después.${estado.datos.dias.some((d) => d.fin - d.inicio + 1 < 24) ? " * Día parcial." : ""}</p>
+      ${estado.datos.dias.some((d) => d.fin - d.inicio + 1 < 24) ? `<p class="ayuda">* Día parcial: el pronóstico no cubre las 24 horas.</p>` : ""}
     </div>`;
   }
 
   function graficosHtml() {
-    return `
+    return `<details class="clima" ${estado.climaAbierto ? "open" : ""}>
+      <summary>Ver el clima hora a hora <span class="ayuda">humedad, temperatura y viento</span></summary>
       <div class="grafico"><h4>Humedad relativa a 2 m (%)</h4>
-        <div class="leyenda-graf"><span><i></i>Modelo 3 km</span><span><i class="gfs"></i>GFS 27 km</span><span><i class="duda"></i>Zona dudosa (90 % ± 8,5)</span><span><i class="caja"></i>Horas favorables</span></div>
+        <div class="leyenda-graf"><span><i></i>Modelo 3 km</span><span><i class="gfs"></i>Global 27 km</span><span><i class="duda"></i>Zona dudosa (90 % ± 8,5)</span><span><i class="caja"></i>Horas favorables</span></div>
         <div class="lienzo"><canvas id="g-rh"></canvas></div></div>
       <div class="grafico"><h4>Temperatura a 2 m (°C)</h4>
-        <div class="leyenda-graf"><span><i></i>Modelo 3 km</span><span><i class="gfs"></i>GFS 27 km</span><span><i class="caja"></i>Rango favorable 5–15 °C</span></div>
+        <div class="leyenda-graf"><span><i></i>Modelo 3 km</span><span><i class="gfs"></i>Global 27 km</span><span><i class="caja"></i>Rango favorable 5–15 °C</span></div>
         <div class="lienzo"><canvas id="g-t"></canvas></div></div>
       <div class="grafico"><h4>Viento a 10 m (km/h)</h4>
         <div class="leyenda-graf"><span><i class="calma"></i>Franja calma (06–17 h)</span><span>Línea: 11 km/h, desde ahí la dirección es confiable para el foco</span></div>
-        <div class="lienzo"><canvas id="g-v"></canvas></div></div>`;
+        <div class="lienzo"><canvas id="g-v"></canvas></div></div>
+      </details>`;
   }
 
   function renderDetalle(lista) {
@@ -412,10 +470,10 @@
         <div class="detalle-cab">
           <div>
             <h3>Punto seleccionado</h3>
-            <div class="meta">${p.altitud ? p.altitud.toLocaleString("es-PE") + " m · " : ""}celda ${p.celda[0]},${p.celda[1]} · ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</div>
+            <div class="meta">${p.altitud ? p.altitud.toLocaleString("es-PE") + " m · " : ""}${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</div>
             <div class="meta">${enZona(p.celda) ? "Toda la celda de 3×3 km comparte el mismo pronóstico." : "Fuera de la zona evaluada (2 800–3 900 m): el nivel es solo orientativo."}</div>
           </div>
-          <div style="text-align:right">${insignia(p.nivel)}<div class="meta" style="margin-top:4px">GFS: ${NIVEL[p.nivelGfs]}</div></div>
+          <div style="text-align:right">${insignia(p.nivel)}<div class="meta" style="margin-top:4px">Global: ${NIVEL[p.nivelGfs]}</div></div>
         </div>
         <div class="recomendacion ${r.clase}">${r.texto}<small>Indica clima favorable para la roya, no confirma la enfermedad.</small></div>
         ${franjaDias(p)}
@@ -434,10 +492,10 @@
         <div class="detalle-cab">
           <div>
             <h3>${esc(nombreCorto(p.nombre))}</h3>
-            <div class="meta"><span style="text-transform:capitalize">${esc(p.cultivo)}</span> · ${ETAPAS[p.etapa]}${p.altitud ? " · " + p.altitud.toLocaleString("es-PE") + " m" : ""} · celda ${p.celda[0]},${p.celda[1]}</div>
+            <div class="meta"><span style="text-transform:capitalize">${esc(p.cultivo)}</span> · ${ETAPAS[p.etapa]}${p.altitud ? " · " + p.altitud.toLocaleString("es-PE") + " m" : ""}</div>
             <div class="meta">Toda la celda de 3×3 km comparte el mismo pronóstico.</div>
           </div>
-          <div style="text-align:right">${insignia(p.nivel)}<div class="meta" style="margin-top:4px">GFS: ${NIVEL[p.nivelGfs]}</div></div>
+          <div style="text-align:right">${insignia(p.nivel)}<div class="meta" style="margin-top:4px">Global: ${NIVEL[p.nivelGfs]}</div></div>
         </div>
         <div class="recomendacion ${r.clase}">${r.texto}${r.nota ? `<small>${r.nota}</small>` : ""}<small>Indica clima favorable para la roya, no confirma la enfermedad.</small></div>
         ${p.reporte ? `<div class="aviso-reporte"><b>Roya reportada</b> ${hace(p.reporte.fecha_utc)}: ${TIPO_REPORTE[p.reporte.tipo]}${p.reporte.nota ? ` · “${esc(p.reporte.nota)}”` : ""}. Se usa como foco para las parcelas viento abajo.</div>` : ""}
@@ -468,7 +526,8 @@
           if (o.hoja === "rayas" || o.hoja === "polvillo") tareas.push(almacen.crearReporte({ lat: p.lat, lon: p.lon, tipo: o.hoja, parcela: p.id }));
           else if (p.reporte) tareas.push(almacen.borrarReporte(p.reporte.id));
         }
-        guardarYRender(Promise.all(tareas));
+        const reporta = b.dataset.q === "hoja" && (o.hoja === "rayas" || o.hoja === "polvillo");
+        guardarYRender(Promise.all(tareas)).then((ok) => { if (ok && reporta) avisarReporte(p.lat, p.lon); });
       }));
       cont.querySelector("#btn-wa").addEventListener("click", () => abrirWhatsApp(p));
       const rep = cont.querySelector("#btn-reportar");
@@ -481,17 +540,24 @@
         guardarYRender(Promise.all(tareas));
       });
       const borrar = cont.querySelector("#btn-borrar");
-      if (borrar) borrar.addEventListener("click", () => {
-        if (!confirm(`¿Quitar la parcela «${nombreCorto(p.nombre)}» para todo el equipo?`)) return;
+      if (borrar) borrar.addEventListener("click", async () => {
+        if (!(await confirmar(`¿Quitar la parcela «${nombreCorto(p.nombre)}»?${estado.servidor ? " Se quita para todo el equipo." : ""}`))) return;
         estado.seleccion = null;
-        guardarYRender(almacen.borrarParcela(p.id));
+        if (await guardarYRender(almacen.borrarParcela(p.id))) aviso("Parcela quitada.");
       });
     }
     cont.querySelectorAll(".franja-dias .dia").forEach((b) => b.addEventListener("click", () => {
       estado.dia = estado.dia === +b.dataset.dia ? null : +b.dataset.dia;
       render();
     }));
-    if (p.serie) dibujarGraficos(p);
+    const plegable = cont.querySelector("details.clima");
+    if (plegable) {
+      if (plegable.open) dibujarGraficos(p);
+      plegable.addEventListener("toggle", () => {
+        estado.climaAbierto = plegable.open;
+        if (plegable.open && !estado.graficos.length) dibujarGraficos(p);
+      });
+    }
   }
 
   /* Fondos en coordenadas de datos: bandas horizontales, líneas y columnas sombreadas. */
@@ -555,7 +621,7 @@
       type: "line", plugins: [pluginFondos],
       data: { labels: etiquetas, datasets: [
         { label: "Modelo 3 km", data: p.serie.rh.slice(0, n), borderColor: azul },
-        ...(g.rh ? [{ label: "GFS 27 km", data: g.rh.slice(0, n), borderColor: gris, borderDash: [5, 4] }] : []),
+        ...(g.rh ? [{ label: "Global 27 km", data: g.rh.slice(0, n), borderColor: gris, borderDash: [5, 4] }] : []),
       ] },
       options: base({ y: { min: 0, max: 100 }, tooltip: { label: (c) => `${c.dataset.label}: ${c.parsed.y.toFixed(0)} %` },
         fondos: { columnas: favorables, colorColumnas: "rgba(217,98,43,.16)",
@@ -566,7 +632,7 @@
       type: "line", plugins: [pluginFondos],
       data: { labels: etiquetas, datasets: [
         { label: "Modelo 3 km", data: p.serie.t_c.slice(0, n), borderColor: azul },
-        ...(g.t_c ? [{ label: "GFS 27 km", data: g.t_c.slice(0, n), borderColor: gris, borderDash: [5, 4] }] : []),
+        ...(g.t_c ? [{ label: "Global 27 km", data: g.t_c.slice(0, n), borderColor: gris, borderDash: [5, 4] }] : []),
       ] },
       options: base({ tooltip: { label: (c) => `${c.dataset.label}: ${c.parsed.y.toFixed(1)} °C` },
         fondos: { columnas: favorables, colorColumnas: "rgba(217,98,43,.10)",
@@ -677,8 +743,8 @@
     Mapa.destacarCelda(celda);
     const div = document.createElement("div");
     div.className = "popup-celda";
-    div.innerHTML = `<b>Celda ${celda[0]},${celda[1]}</b>${alt ? ` · ${alt.toLocaleString("es-PE")} m` : ""}<br>` +
-      (enZona(celda) ? `Próximas ${textoHorizonte()}: 3 km ${NIVEL[n3]} · GFS ${NIVEL[ng]}` : `Fuera de la zona evaluada (2 800–3 900 m)`) +
+    div.innerHTML = `<b>${alt ? alt.toLocaleString("es-PE") + " m de altitud" : "Punto del mapa"}</b><br>` +
+      (enZona(celda) ? `Próximas ${textoHorizonte()}: riesgo ${NIVEL[n3]} · global ${NIVEL[ng]}` : `Fuera de la zona evaluada (2 800–3 900 m)`) +
       `<div class="popup-acciones"><button type="button" class="boton" data-a="ver">Ver pronóstico</button>` +
       `<button type="button" class="boton secundario" data-a="parcela">Añadir parcela</button>` +
       `<button type="button" class="boton secundario" data-a="reporte">Reportar roya</button></div>`;
@@ -696,8 +762,8 @@
       (r.nota ? `<br>“${esc(r.nota)}”` : "") +
       (fuente ? `<br>${fuente.cunas.length} h con viento ≥ ${Math.round(estado.perfil.viento_foco.velocidad_min_ms * 3.6)} km/h en 48 h · ${fuente.afectadas} parcela${fuente.afectadas === 1 ? "" : "s"} viento abajo` : "") +
       `<div class="popup-acciones"><button type="button" class="boton secundario" data-a="quitar">Quitar reporte</button></div>`;
-    div.querySelector('[data-a="quitar"]').addEventListener("click", () => {
-      if (!confirm("¿Quitar este reporte para todo el equipo? (por ejemplo, si fue un error o ya se controló)")) return;
+    div.querySelector('[data-a="quitar"]').addEventListener("click", async () => {
+      if (!(await confirmar("¿Quitar este reporte de roya? Hágalo si fue un error o si ya se controló." + (estado.servidor ? " Se quita para todo el equipo." : "")))) return;
       Mapa.cerrarPopup();
       const tareas = [almacen.borrarReporte(r.id)];
       const o = r.parcela && estado.compartido.obs[r.parcela];
@@ -708,14 +774,15 @@
   }
 
   function pedirUbicacion() {
-    if (!navigator.geolocation) { alert("Este navegador no permite usar la ubicación."); return; }
+    if (!navigator.geolocation) { aviso("Este navegador no permite usar la ubicación.", "error"); return; }
+    aviso("Buscando su ubicación…", "info");
     navigator.geolocation.getCurrentPosition((pos) => {
       const { latitude: lat, longitude: lon, accuracy } = pos.coords;
       const celda = Mapa.celdaMasCercana(lat, lon);
-      if (!celda) { alert("Su ubicación está fuera de la zona del pronóstico de 3 km (Cordillera Blanca, Áncash)."); return; }
+      if (!celda) { aviso("Su ubicación está fuera de la zona del pronóstico de 3 km (Cordillera Blanca, Áncash).", "error"); return; }
       Mapa.marcarUbicacion(lat, lon, accuracy);
       inspeccionar({ lat, lng: lon }, celda);
-    }, (e) => alert("No se pudo obtener la ubicación: " + (e.code === 1 ? "permiso denegado." : e.message)), { enableHighAccuracy: true, timeout: 15000 });
+    }, (e) => aviso("No se pudo obtener la ubicación: " + (e.code === 1 ? "el navegador no tiene permiso." : e.message), "error"), { enableHighAccuracy: true, timeout: 15000 });
   }
 
   function abrirNuevaParcela(latlng, celda, alt, desde) {
@@ -735,9 +802,16 @@
         form.reset();
         if (desde) estado.temporal = null;
         seleccionar(id, false);
-      } catch (err) { alert("No se pudo guardar la parcela: " + err.message); }
+        aviso("Parcela guardada" + (estado.servidor ? ": la ve todo el equipo." : " en este navegador."));
+      } catch (err) { aviso("No se pudo guardar la parcela: " + err.message, "error"); }
     };
     document.getElementById("dlg-parcela").showModal();
+  }
+
+  function avisarReporte(lat, lon) {
+    const f = calcularFocos().fuentes.find((x) => Math.abs(x.foco.lat - lat) < 1e-4 && Math.abs(x.foco.lon - lon) < 1e-4);
+    const n = f ? f.afectadas : 0;
+    aviso(`Roya reportada. ${n ? `${n} parcela${n > 1 ? "s quedan" : " queda"} viento abajo: ya aparece${n > 1 ? "n" : ""} en "Qué hacer".` : "Ninguna parcela queda viento abajo en las próximas 48 h."}`);
   }
 
   function abrirReporte(lugar) {
@@ -751,7 +825,7 @@
       const tareas = [almacen.crearReporte(r)];
       if (lugar.parcela) tareas.push(almacen.obs(lugar.parcela, { ...(estado.compartido.obs[lugar.parcela] || {}), hoja: tipo }));
       document.getElementById("dlg-reporte").close();
-      guardarYRender(Promise.all(tareas));
+      if (await guardarYRender(Promise.all(tareas))) avisarReporte(r.lat, r.lon);
     };
     document.getElementById("dlg-reporte").showModal();
   }
@@ -833,7 +907,8 @@
 
   async function iniciar() {
     estado.datos = await cargar();
-    if (!estado.datos) { document.body.innerHTML = "<p style='padding:20px'>No hay pronóstico disponible.</p>"; return; }
+    const cargando = document.getElementById("cargando");
+    if (!estado.datos) { cargando.innerHTML = "<div class='cargando-caja'><p><b>No hay pronóstico disponible.</b></p><p class='ayuda'>Revise la conexión e intente de nuevo.</p></div>"; return; }
     if (estado.modo !== "demo" && estado.datos.ejemplo) estado.modo = "ejemplo";
     estado.servidor = estado.modo === "vivo";
     if (estado.datos.perfil_cfg) estado.perfil = { ...PERFIL_DEFECTO, ...estado.datos.perfil_cfg };
@@ -859,6 +934,10 @@
     estado.seleccion = vista().lista[0]?.id ?? null;
     render();
     sincronizar();
+    cargando.classList.add("listo");
+    setTimeout(() => cargando.remove(), 400);
+    // en celular el aviso de arriba se muestra en dos líneas; tocarlo lo despliega
+    document.getElementById("aviso-ejemplo").addEventListener("click", (e) => { if (e.target.tagName !== "A") e.currentTarget.classList.toggle("abierto"); });
   }
 
   iniciar();

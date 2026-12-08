@@ -202,6 +202,12 @@ Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel latera
 5. **Modal "Validación y límites":** archivo y SHA-256 de los pesos, evidencia de la sección 4, límites (sin lluvia ni radiación; RMSE de RH ~8,5 % y de viento ~1,5 m/s; favorabilidad climática, no diagnóstico).
 6. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
 
+**Criterios de experiencia de uso:**
+- Primero lo que hay que hacer (tarjeta "Qué hacer"), después la evidencia (tabla, días, gráficos). Los gráficos horarios van plegados en "Ver el clima hora a hora".
+- Palabras del técnico, no del modelador: "Global 27 km" en vez de "GFS", "Cuándo" en vez de "ventana crítica", sin índices de celda. Los términos llevan un botón **?** con la explicación en una frase.
+- Nada de ventanas emergentes del navegador: avisos dentro de la página (abajo, se cierran solos) y confirmación propia para quitar parcelas o reportes.
+- Pantalla de carga mientras se descarga el pronóstico; guía cuando no hay parcelas; en celular, cabecera compacta y el aviso superior en dos líneas (se despliega al tocarlo).
+
 Fuera del alcance: órdenes de sí/no, lluvia o radiación presentadas como salida del modelo, marcas o dosis de productos, diagnóstico por foto, login.
 
 ---

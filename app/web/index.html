@@ -8,6 +8,15 @@
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
+  <div class="cargando" id="cargando" role="status" aria-live="polite">
+    <div class="cargando-caja">
+      <span class="giro" aria-hidden="true"></span>
+      <p><b>Descargando el pronóstico de hoy…</b></p>
+      <p class="ayuda">La primera vez tarda unos segundos: se baja el pronóstico global y se calcula el clima a 3 km.</p>
+    </div>
+  </div>
+  <div class="avisos" id="avisos" aria-live="polite"></div>
+  <div class="globo" id="globo" role="tooltip" hidden></div>
   <header class="barra">
     <div class="marca">
       <span class="logo" aria-hidden="true">
@@ -47,8 +56,8 @@
       <div class="mapa-controles">
         <div class="segmentado" role="group" aria-label="Fuente del mapa">
           <button type="button" class="activo" data-fuente="3km">Modelo 3 km</button>
-          <button type="button" data-fuente="gfs">GFS 27 km</button>
-          <button type="button" data-fuente="comparar" title="GFS a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
+          <button type="button" data-fuente="gfs" title="Pronóstico global GFS, celdas de 27 km, sin nuestro modelo">Global 27 km</button>
+          <button type="button" data-fuente="comparar" title="Global a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
         </div>
         <div class="leyenda" id="leyenda"></div>
       </div>
@@ -69,9 +78,9 @@
                 <th>#</th>
                 <th>Parcela</th>
                 <th>Cultivo · etapa</th>
-                <th>Riesgo 3 km</th>
-                <th>Ventana crítica</th>
-                <th>Según GFS</th>
+                <th>Riesgo <button type="button" class="info" data-info="riesgo" aria-label="Qué significa el riesgo">?</button></th>
+                <th>Cuándo <button type="button" class="info" data-info="ventana" aria-label="Qué significa cuándo">?</button></th>
+                <th>Global <button type="button" class="info" data-info="global" aria-label="Qué es el pronóstico global">?</button></th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -97,6 +106,14 @@
     <form method="dialog" class="acciones">
       <button class="boton" value="empezar">Empezar</button>
       <a class="boton secundario" id="bienvenida-caso" href="?caso=demo">Ver un caso real (marzo 2024)</a>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-confirmar" class="dialogo dialogo-chico">
+    <p id="confirmar-texto"></p>
+    <form method="dialog" class="acciones">
+      <button class="boton secundario" value="no">Cancelar</button>
+      <button class="boton peligro" value="si" id="confirmar-si">Quitar</button>
     </form>
   </dialog>
 

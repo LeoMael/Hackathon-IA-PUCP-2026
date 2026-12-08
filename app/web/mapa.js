@@ -128,8 +128,8 @@
   function crearDivisor() {
     divisor = L.DomUtil.create("div", "divisor", mapa.getContainer());
     divisor.hidden = true;
-    divisor.innerHTML = `<span class="divisor-et izq">← GFS 27 km</span><span class="divisor-et der">Modelo 3 km →</span>` +
-      `<button type="button" class="divisor-asa" role="slider" aria-label="Mover la comparación entre GFS y 3 km" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50">` +
+    divisor.innerHTML = `<span class="divisor-et izq">← Global 27 km</span><span class="divisor-et der">Modelo 3 km →</span>` +
+      `<button type="button" class="divisor-asa" role="slider" aria-label="Mover la comparación entre el pronóstico global y 3 km" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50">` +
       `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l-6 6 6 6M15 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
     const asa = divisor.querySelector(".divisor-asa");
     L.DomEvent.disableClickPropagation(divisor);
