@@ -2532,3 +2532,28 @@ RMSE agregado de la mezcla con Y11: `8.37796 / 0.78579 / 1.51950 / 1.38188`. Por
 ### Y11 · Envío a Kaggle y resultado público
 
 **Kaggle: 0.51764 público**, envío `59510685` (`submission_nnmix.csv`, 7 dic 2026), estado `COMPLETE`. Mejora de **+0.00251** frente a E250 (`0.51513`), en línea con la ganancia local (**+0.00286** en 439 horas). El público siguió a la validación local, como en E203, E232 y E250. SHA-256 del CSV: `1212d36208ec53b15c8455012f10e9e7508db70c6c4ba719cedf2493912f0bf8`. Se usó un único envío.
+
+### Y13–Y17 · Ensamble de U-Nets y expertos de E250 ampliados
+
+Todo se midió en las mismas 439 horas (4 bloques de mayo–junio), con cada peso aprendido solo de bloques anteriores. Código: `train/y_unet_local.py`, `train/y17_*.py`; reproducción en el README.
+
+| ID | Cambio | Desarrollo | Bloques | Público |
+|---|---|---:|---:|---:|
+| Y11 | control (E250 + U-Net de Kaggle) | 0.514928 | — | 0.51764 |
+| Y13 | 21 U-Nets: Y11 ×5, variantes init00/wind2/w64/metric ×2, 8 semillas regularizadas (pérdida alineada con la métrica, dropout 0.2, 30 épocas) | 0.515478 | 4/4 | 0.51818 |
+| Y13b | U-Net también a las 00 UTC: `w0 = 0.5·clip(LS previo, 0, 0.5)` | 0.515612 | 4/4 | 0.51831 |
+| Y15 | par local nuevo de radio 0.15° (general, ruido 0.25 + régimen), peso 0.7 dentro del par local | 0.516172 | 4/4 | 0.51915 |
+| Y16 | par regional nuevo de radios 0.25°/0.35°, peso 0.6 | 0.516655 | 4/4 | 0.51944 |
+| **Y17** | expertos nuevos promediados sobre divisiones en zonas 5×3, 4×2, 7×4 y desplazadas; pesos 0.8/0.9 | **0.517534** | 4/4 | **0.51997** |
+
+**Radio de los expertos.** Local: 0.35 → 0.22 → 0.18 → **0.15** → 0.12 → 0.10 dio 0.515612 → 0.515782 → 0.515856 → **0.515938** → 0.515836 → 0.515652. Regional (sobre Y15): 0.50 → 0.35 → **0.25** → 0.20 → 0.15 dio 0.516172 → 0.516496 → **0.516591** → 0.516440 → 0.516288. Las cuatro variables comparten casi el mismo óptimo.
+
+**Zonas.** De las constantes internas de `cycle_smoother`, solo la división en zonas tuvo efecto; el anclaje 0.55, las memorias de 38/32 días, el factor 0.7 y una climatología reciente quedaron en ±0.00006. Los saltos del error en los bordes de zona también aparecen en la U-Net (que no usa zonas), así que la mejora viene de la diversidad entre expertos, no de eliminar artefactos de borde. Más desplazamientos que los de Y17 ya no suman (−0.00006).
+
+**Descartado (desarrollo, frente al mejor del momento):**
+- U-Net: relieve dependiente del flujo, más contexto temporal, red más ancha, más peso al viento, reinicio de las 00 UTC, suavizado temporal; 29 redes en lugar de 21 (+0.00002).
+- Mezcla: pesos por hora, por celda, por escala o por desacuerdo; stacking lineal y con LightGBM (−0.0003 a −0.015); ScaleBlend de K entradas con pesos aprendidos (`train/y17_kblend.py`, −0.0003 a −0.0007).
+- Modelos nuevos: desvío diario por celda con el GFS alineado a la corrida (no supera lo que ya captan U-Net y E250); persistencia del error del bloque anterior (solo ayuda al último bloque, como el envío de prueba `x1.5`, que dio 0.51684 en el público).
+- Expertos: bagging por días (−0.00034), regímenes por viento (±0.0001), U-Net dentro de la base (≤0), expertos anclados a la U-Net con predicciones fuera de muestra (`train/y17_nn_oof.py`; −0.00007 a −0.00064), copias en otras zonas de los pares originales (+0.00002).
+
+Selección: Y15–Y17 se eligieron entre ~60 variantes mirando los mismos cuatro bloques, así que la ganancia de desarrollo está algo sesgada hacia arriba; aun así el público subió en cada paso (+0.00084, +0.00029, +0.00053).

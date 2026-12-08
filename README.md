@@ -4,7 +4,7 @@ Downscaling climático de alta resolución (**GFS ~27 km → WRF 3 km**) para la
 
 > **Competencia:** [hackathon-ia-pucp-2026](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) — DSC PUCP × Grupo IA-PUCP
 
-**Mejor envío público: Y11 (E250 + U-Net) — 0.51764** (envío `59510685`), frente a **0.51513** de E250 (envío `59462164`). En las mismas 439 horas de desarrollo: `0.51493` frente a `0.51207`. Ver [reproducción de Y11](#reproducir-y11-e250--u-net) y [reproducción de E250](#reproducir-e250).
+**Mejor envío público: Y17 (E250 con expertos ampliados + 21 U-Nets) — 0.51997** (envío `59551360`), frente a **0.51764** de Y11 y **0.51513** de E250. En las mismas 439 horas de desarrollo: `0.51753`, `0.51493` y `0.51207`. Ver [reproducción de Y17](#reproducir-y13y17), [de Y11](#reproducir-y11-e250--u-net) y [de E250](#reproducir-e250).
 
 ---
 
@@ -206,6 +206,48 @@ python train/check_submission.py outputs/y11-mix-test/submission_nnmix.csv --sam
 
 Limitaciones de reproducibilidad: el entrenamiento en GPU no es bit a bit determinista (cuDNN), así que una nueva corrida de la U-Net da predicciones muy cercanas pero no idénticas; el CSV enviado tiene SHA-256 `1212d36208ec53b15c8455012f10e9e7508db70c6c4ba719cedf2493912f0bf8`. El notebook todavía no guarda los pesos de la U-Net en `models/`.
 
+#### Reproducir Y13–Y17
+
+Y17 parte de Y11 con tres cambios, todos validados en las mismas 439 horas y con pesos aprendidos solo de bloques anteriores (detalle en la [bitácora](BITACORA_EXPERIMENTOS.md#y13y17--ensamble-de-u-nets-y-expertos-de-e250-ampliados)):
+
+1. **Ensamble de 21 U-Nets** entrenadas en una GPU local con `train/y_unet_local.py` (misma receta que Y11, lotes en GPU; guarda `state_dict` y normalización del ajuste del test en `outputs/<nombre>/modelo/`), y la U-Net también a las 00 UTC (Y13b).
+2. **Expertos de E250 más locales:** par local de radio 0.15° y par regional de 0.25° (los originales usan 0.35° y 0.50°).
+3. **Diversidad de zonas:** cada experto divide la malla en zonas (E250: 5×3); Y17 promedia expertos con divisiones 4×2, 7×4 y desplazadas (`train/y17_cycle_smoother.py`, que con los valores por defecto reproduce `cycle_smoother` exactamente).
+
+Requisitos: lo mismo que Y11 más `outputs/y-unet11/`.
+
+```bash
+# 1. U-Nets locales (GPU; ~5-30 min cada corrida) y promedios
+python -m train.y_unet_local --name y-unet-init00 --init00 --seeds 0 1
+python -m train.y_unet_local --name y-unet-wind2 --wind-weight 2 --seeds 0 1
+python -m train.y_unet_local --name y-unet-w64 --width 64 --seeds 0 1
+python -m train.y_unet_local --name y-unet-metric --wind-weight 0.55 --seeds 0 1
+for s in 10 11 12 13 14 15 16 17; do
+  python -m train.y_unet_local --name ens-s$s --wind-weight 0.55 --dropout 0.2 --epochs 30 --seeds $s
+done
+python -m train.y17_average outputs/avg-all13 outputs/y-unet11:5 outputs/y-unet-init00:2 outputs/y-unet-wind2:2 \
+  outputs/y-unet-w64:2 outputs/y-unet-metric:2
+python -m train.y17_average outputs/ens8 outputs/ens-s1{0..7}
+python -m train.y17_average outputs/avg-all21 outputs/avg-all13 outputs/ens8
+
+# 2. Expertos nuevos de E250 (CPU, ~30 min en total) y mezcla
+bash train/y17_build_experts.sh
+python -m train.y17_blend --preset y17                                   # 0.517534
+python -m train.y17_blend --preset y17 --official-test --run-dir outputs/y17-test
+python train/check_submission.py outputs/y17-test/submission_y17.csv --sample data/sample_submission.csv
+```
+
+| Modelo | Desarrollo (439 h) | Bloques ganados | Público Kaggle | Envío |
+|---|---:|---:|---:|---|
+| Y11 | 0.514928 | — | 0.51764 | `59510685` |
+| Y13 (21 U-Nets) | 0.515478 | 4/4 vs Y11 | 0.51818 | `59529100` |
+| Y13b (+ U-Net a las 00 UTC) | 0.515612 | 4/4 vs Y13 | 0.51831 | `59531019` |
+| Y15 (+ par local de radio 0.15°) | 0.516172 | 4/4 vs Y13b | 0.51915 | `59534157` |
+| Y16 (+ par regional de radio 0.25°) | 0.516655 | 4/4 vs Y15 | 0.51944 | `59534829` |
+| **Y17 (+ diversidad de zonas)** | **0.517534** | 4/4 vs Y16 | **0.51997** | `59551360` |
+
+El CSV de Y17 regenerado con estos comandos coincide bit a bit con el enviado (SHA-256 `8c4779df4510491b8a231599176847ccf39b1358378996f7feaa7c6901b6eb44`) cuando se reutilizan las mismas predicciones de U-Net; reentrenar las redes en GPU da valores muy cercanos pero no idénticos.
+
 #### Reproducir E250
 
 E250 combina E232 con dos predictores de la evolución regional de humedad, temperatura y viento. Estima un estado WRF a partir de las observaciones GFS de la secuencia, reinicia el filtro cuando faltan horas y conserva E232 a las 00 UTC. Los pesos solo aprenden de bloques históricos ya terminados. La inferencia utiliza el GFS horario suministrado para todo el período de Kaggle.
@@ -298,7 +340,7 @@ python app/ejemplo_producto.py
 - [ ] Producto funcional en `app/` cargando esos mismos pesos
   - `app/` sigue igual que la plantilla. Debe usar el mismo modelo de la submission final: decidir cuál de las 2 finales es la que usa la app.
 - [ ] Dos submissions finales elegidas en Kaggle antes del cierre
-  - Mejor público hasta ahora: Y11 (E250 + U-Net), `0.51764`, envío `59510685`. Opción conservadora: E250, `0.51513`.
+  - Mejor público hasta ahora: Y17, `0.51997`, envío `59551360`. Segunda opción: Y16, `0.51944`, envío `59534829`.
 - [ ] `REPORTE_PRODUCTO.md` completo
 - [ ] `README.md` final con instrucciones del producto y link al video pitch
 - [ ] Repositorio público y video accesible sin pedir permiso
