@@ -127,7 +127,7 @@ Los niveles van de 0 a 3 (sin alerta, bajo, medio, alto). La interfaz convierte 
 
 Usa las **4 salidas del modelo**:
 - **RH y T:** la roya amarilla, principal enfermedad del trigo en la sierra según INIA, se favorece con **clima fresco y húmedo**.
-- **U y V (dirección y velocidad):** el viento mueve las esporas. Desde un foco reportado por el técnico, la app marca las parcelas **viento abajo**.
+- **U y V (dirección y velocidad):** el viento mueve las esporas. Desde un foco reportado por el técnico, la app marca las parcelas **viento abajo** (abanico de ±30°, hasta ~15 km, próximas 48 h).
 
 ```yaml
 # Valores PROVISIONALES: confirmar contra la referencia agronómica (INIA) antes de entregar,
@@ -137,13 +137,13 @@ trigo_roya:
   t_rango_c: [5, 15]    # clima fresco
   niveles_horas: {bajo: 4, medio: 6, alto: 10}
   etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
-  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48}
+  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48, abanico_grados: 30, alcance_km: 15}
 cebada_roya:
   rh_min: 90
   t_rango_c: [5, 15]
   niveles_horas: {bajo: 4, medio: 6, alto: 10}
   etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
-  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48}
+  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48, abanico_grados: 30, alcance_km: 15}
 ```
 
 - **Nivel por celda:** la racha más larga de horas que cumplen RH y T dentro del horizonte, comparada con `niveles_horas`.
