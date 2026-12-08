@@ -50,6 +50,10 @@
         </div>
         <div class="leyenda" id="leyenda"></div>
       </div>
+      <div class="mapa-dias" role="group" aria-label="Período que muestra el mapa">
+        <span class="mapa-dias-titulo">Mapa:</span>
+        <div class="segmentado" id="selector-dias"></div>
+      </div>
       <div class="foco-info" id="foco-info" hidden></div>
     </section>
 
@@ -71,7 +75,7 @@
             <tbody></tbody>
           </table>
         </div>
-        <p class="ayuda">Clic en una fila o en el mapa para ver el detalle. Clic en una zona vacía del mapa para añadir una parcela.</p>
+        <p class="ayuda">Clic en una fila o en una parcela para ver el detalle. Clic en cualquier punto del mapa para ver su pronóstico, añadir una parcela o reportar roya. <span id="estado-compartido"></span></p>
       </section>
 
       <section class="tarjeta" id="detalle" hidden></section>
@@ -111,6 +115,21 @@
       </label>
       <label class="control">Etapa <select id="np-etapa"></select></label>
       <div class="acciones"><button class="boton" type="submit">Añadir</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-reporte" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Reportar roya vista</h2><button aria-label="Cerrar">✕</button></form>
+    <form id="form-reporte" class="formulario">
+      <p class="ayuda" id="rep-lugar"></p>
+      <fieldset class="opciones-reporte">
+        <legend>¿Qué se vio en las hojas?</legend>
+        <label><input type="radio" name="rep-tipo" value="rayas" required> Rayas amarillas a lo largo de la hoja (síntoma)</label>
+        <label><input type="radio" name="rep-tipo" value="polvillo"> Polvillo amarillo-anaranjado que mancha el dedo (signo)</label>
+      </fieldset>
+      <label class="control">Nota (opcional) <input id="rep-nota" maxlength="140" placeholder="Ej.: varias plantas en el borde de la chacra"></label>
+      <p class="ayuda">El reporte se muestra a todo el equipo y se usa como foco: el viento de las próximas 48 h indica qué parcelas quedan viento abajo. Deja de contar a las 3 semanas.</p>
+      <div class="acciones"><button class="boton" type="submit">Reportar</button></div>
     </form>
   </dialog>
 

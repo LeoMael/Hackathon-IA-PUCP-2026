@@ -62,7 +62,9 @@ Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ mode
                     ┌──────────── servidor.py (FastAPI, uvicorn) ─────────────────────┐
                     │ GET  /api/pronostico  → JSON del contrato                       │
                     │ GET  /api/celda?lat&lon → serie horaria 3 km y GFS de esa celda  │
-                    │ POST /api/registro    → salidas/registros.csv                   │
+                    │ GET  /api/compartido  → parcelas, etapas, verificaciones, reportes│
+                    │ POST/PUT/DELETE       → /api/parcelas, /api/etapas, /api/obs,   │
+                    │                         /api/reportes (salidas/compartido.json)  │
                     │ GET  /api/estado      → salud · GET /api/docs → documentación    │
                     │ GET  /                → web/ (index.html, app.js, estilos.css)   │
                     └──────────────────────────────┬──────────────────────────────────┘
@@ -90,7 +92,7 @@ app/
 ├── perfiles.yaml        ← umbrales por cultivo
 ├── gfs_forecast.py      ← OFICIAL, no modificar
 ├── ejemplo_producto.py  ← ejemplo oficial de la plantilla (referencia)
-├── salidas/             ← gfs_cache.npz y registros.csv (generados; no se versionan)
+├── salidas/             ← gfs_cache.npz, compartido.json y registros.csv (generados; no se versionan)
 └── web/
     ├── index.html       ← una sola pantalla
     ├── app.js           ← estado, llamadas a la API, priorización, recomendación, detalle, WhatsApp
@@ -141,9 +143,15 @@ Paso a paso para conectar el modelo final:
 ```
 Los niveles van de 0 a 3 (sin alerta, bajo, medio, alto); -1 marca celdas fuera de la zona evaluada. La interfaz convierte UTC a hora de Lima.
 
-**Formato real (el que ya usa la interfaz, ver `generar_ejemplo.py`):** además de lo anterior, el JSON trae `horizontes` ([48, 72, 120]), `grilla` (`lats`, `lons`, `dem`), `perfil_cfg` (umbrales que usa la interfaz) y, por parcela, `por_horizonte` con `nivel_3km`, `nivel_gfs`, `revisar_campo` y `ventana` (índices de hora) para cada horizonte, `franjas_calmas` (índices), `serie` (rh, t_c, u_ms, v_ms) y `serie_gfs` (rh, t_c). `celdas.nivel_3km` y `celdas.nivel_gfs` vienen por horizonte. `pronostico.py` debe producir exactamente esa estructura.
+**Formato real (el que ya usa la interfaz, ver `generar_ejemplo.py`):** además de lo anterior, el JSON trae `horizontes` ([48, 72, 120]), `grilla` (`lats`, `lons`, `dem`), `perfil_cfg` (umbrales que usa la interfaz) y, por parcela, `por_horizonte` con `nivel_3km`, `nivel_gfs`, `revisar_campo` y `ventana` (índices de hora) para cada horizonte, `franjas_calmas` (índices), `serie` (rh, t_c, u_ms, v_ms) y `serie_gfs` (rh, t_c). `celdas.nivel_3km` y `celdas.nivel_gfs` vienen por horizonte.
 
-**Se calcula en el navegador (no en el servidor):** la priorización (nivel × etapa × lo observado), la recomendación de la matriz y el foco de viento (abanico desde la serie de viento de la parcela foco). Las parcelas añadidas, las etapas, lo observado y el foco se guardan en el `localStorage` del navegador; las verificaciones también se envían a `/api/registro` cuando hay servidor.
+**Por día (hora de Lima):** `dias` = `[{fecha, inicio, fin}]` (índices de hora; el primer y el último día pueden ser parciales), `celdas.dia_3km` y `celdas.dia_gfs` = una matriz por día, y por parcela `por_dia` = `[{nivel_3km, nivel_gfs, revisar_campo, horas}]`. Cada racha favorable cuenta para el día en que **empieza** (`riesgo.rachas_por_dia`), así una noche húmeda de 21:00 a 06:00 no se parte a medianoche.
+
+**Se calcula en el navegador (no en el servidor):** la priorización (nivel × etapa × lo observado), la recomendación de la matriz y los focos de viento.
+
+**Lo que agrega el equipo** (parcelas, etapas, verificaciones de campo y reportes de roya) se guarda en el servidor, en `salidas/compartido.json`, y lo ve todo el equipo; la interfaz lo vuelve a pedir cada minuto. No hay cuentas: está pensado para un equipo técnico o una cooperativa. Sin servidor (datos de ejemplo), se guarda en el `localStorage` del navegador. Cada verificación y reporte también se agrega a `salidas/registros.csv`.
+
+**Reportes de roya → focos automáticos:** cada reporte vigente (últimas 3 semanas) es un foco. `/api/compartido` lo devuelve con la serie de viento de su celda; el navegador marca como "viento de foco" a las parcelas a menos de 15 km que quedan dentro de un abanico de ±30° en las horas con viento ≥ 3 m/s de las próximas 48 h. Marcar "rayas" o "polvillo" en la verificación de una parcela crea su reporte; "nada" lo quita.
 
 ---
 
@@ -186,8 +194,8 @@ Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel latera
 
 1. **Barra:** emisión del GFS en hora de Lima, fuente (en vivo o caché), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Avisos SENAMHI (externo)" y "Validación y límites".
 2. **Tabla de parcelas (centro del producto):** parcela y altitud · etapa · riesgo 3 km · ventana crítica · según GFS · acciones. Ordenada por prioridad, con una línea encima del tipo *"Con GFS: 2 en alerta; a 3 km: 4 (2 que el GFS no veía)"*.
-3. **Detalle de parcela:** gráfico horario de RH (umbral y banda de ±8,5 %), T (franja favorable) y viento (franjas calmas); recomendación en una frase; verificación en campo de 3 clics que se guarda en `registros.csv`.
-4. **Mapa de celdas de 3 km** con interruptor "Comparar con GFS" y modo "Foco": clic en una parcela con roya → resalta las celdas viento abajo.
+3. **Detalle de parcela:** franja de riesgo por día (3 km y GFS; clic en un día lo muestra en el mapa), gráfico horario de RH (umbral y banda de ±8,5 %), T (franja favorable) y viento (franjas calmas); recomendación en una frase; verificación en campo de 3 clics; botón "Reportar roya en esta parcela".
+4. **Mapa de celdas de 3 km** con interruptor 3 km / GFS y selector de período (horizonte completo o un día concreto). Clic en cualquier punto → popup con "Ver pronóstico" (detalle del punto sin guardarlo), "Añadir parcela" y "Reportar roya". Botón "Mi ubicación" para ver el pronóstico donde uno está parado. Los reportes de roya se ven como rombos con su abanico de viento.
 5. **Modal "Validación y límites":** archivo y SHA-256 de los pesos, evidencia de la sección 4, límites (sin lluvia ni radiación; RMSE de RH ~8,5 % y de viento ~1,5 m/s; favorabilidad climática, no diagnóstico).
 6. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
 

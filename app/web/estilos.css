@@ -170,3 +170,47 @@ button, select, input { font: inherit; }
 .tabla td:nth-child(4) .etiqueta { white-space: nowrap; font-size: 10.5px; padding: 0 5px; }
 .tabla td:nth-child(6) { white-space: nowrap; }
 .tabla .etiqueta { white-space: normal; }
+
+/* ---------- días ---------- */
+.mapa-dias { position: absolute; top: 58px; left: 56px; z-index: 500; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: calc(100% - 70px); }
+.mapa-dias-titulo { background: var(--superficie); box-shadow: var(--sombra); border-radius: 7px; padding: 4px 8px; font-size: 12px; font-weight: 600; color: var(--texto-2); }
+.mapa-dias .segmentado button { padding: 5px 9px; font-size: 12.5px; }
+.mapa-dias .segmentado button[data-dia]:not([data-dia='']) { text-transform: capitalize; }
+.mini-dias { display: flex; gap: 2px; margin-top: 5px; }
+.mini-dias i { width: 12px; height: 6px; border-radius: 2px; background: #e3e7e2; }
+.mini-dias i.n1 { background: var(--r1); }
+.mini-dias i.n2 { background: var(--r2); }
+.mini-dias i.n3 { background: var(--r3); }
+.dias-parcela { margin: 12px 0 4px; }
+.dias-parcela h4 { margin: 0 0 6px; font-size: 13px; }
+.dias-parcela h4 .ayuda { font-weight: 400; }
+.franja-dias { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 6px; }
+.franja-dias .dia { display: flex; flex-direction: column; align-items: stretch; gap: 3px; border: 1px solid var(--borde); background: var(--superficie); border-radius: 8px; padding: 6px 5px; cursor: pointer; font: inherit; text-align: center; }
+.franja-dias .dia:hover { border-color: var(--marca); }
+.franja-dias .dia.activo { border-color: var(--marca); box-shadow: 0 0 0 2px var(--marca-suave); }
+.dia-nombre { font-size: 12px; font-weight: 600; text-transform: capitalize; }
+.dia-nivel { font-size: 11.5px; font-weight: 600; border-radius: 5px; padding: 3px 2px; color: #fff; }
+.dia-nivel.n0 { background: #eef0ee; color: #4c554f; }
+.dia-nivel.n1 { background: var(--r1); color: #2b1300; }
+.dia-nivel.n2 { background: var(--r2); }
+.dia-nivel.n3 { background: var(--r3); }
+.dia-extra, .dia-gfs { font-size: 10.5px; color: var(--texto-2); }
+
+/* ---------- reportes de roya, ubicación y popups ---------- */
+.reporte { width: 20px; height: 20px; margin: 2px; transform: rotate(45deg); background: #5a1f0b; border: 2px solid #fff; border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.5); display: grid; place-items: center; }
+.reporte span { transform: rotate(-45deg); color: #fff; font-weight: 800; font-size: 12px; line-height: 1; }
+.boton-ubicacion { width: 34px; height: 34px; display: grid; place-items: center; background: #fff; color: #2b6cb0; border: 2px solid rgba(0,0,0,.2); border-radius: 4px; cursor: pointer; background-clip: padding-box; }
+.boton-ubicacion:hover { background: #f4f4f4; }
+.popup-celda { font-size: 13px; line-height: 1.45; }
+.popup-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.popup-acciones .boton { margin-top: 0; padding: 6px 9px; font-size: 12.5px; }
+.leaflet-popup-content .boton.secundario { color: var(--marca); }
+.aviso-reporte { background: #fbe9e3; color: #5a1f0b; border: 1px solid #f1c7b8; border-radius: 8px; padding: 8px 10px; font-size: 13px; margin: 10px 0; }
+.opciones-reporte { border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; margin: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.opciones-reporte legend { font-size: 12.5px; font-weight: 600; color: var(--texto-2); padding: 0 4px; }
+@media (max-width: 1000px) {
+  .mapa-dias { top: auto; bottom: 30px; left: 8px; right: 8px; max-width: none; flex-wrap: nowrap; }
+  .mapa-dias .segmentado { overflow-x: auto; max-width: 100%; }
+  .mapa-dias .segmentado button { white-space: nowrap; }
+  .foco-info { bottom: 80px; left: 8px; right: 8px; max-width: none; }
+}

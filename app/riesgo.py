@@ -83,3 +83,33 @@ def franjas_calmas(u, v, horas_lima, perfil):
                 franjas.append((inicio, i - 1))
             inicio = None
     return franjas
+
+
+def rachas_por_dia(mask, dia_idx, n_dias):
+    """Racha favorable más larga de cada día, atribuida al día en que EMPIEZA (una noche húmeda
+    de 21:00 a 06:00 cuenta entera para la tarde en que comienza, no se parte a medianoche).
+
+    mask: (N, ...) bool; dia_idx: (N,) índice de día de cada hora. Devuelve (n_dias, ...) en horas.
+    """
+    forma = mask.shape[1:]
+    m2 = mask.reshape(len(mask), -1)
+    salida = np.zeros((n_dias, m2.shape[1]), dtype=np.int32)
+    actual = np.zeros(m2.shape[1], dtype=np.int32)
+    inicio = np.zeros(m2.shape[1], dtype=np.int64)
+    columnas = np.arange(m2.shape[1])
+    for t in range(len(m2) + 1):
+        m = m2[t] if t < len(m2) else np.zeros(m2.shape[1], dtype=bool)
+        termina = ~m & (actual > 0)
+        if termina.any():
+            np.maximum.at(salida, (dia_idx[inicio[termina]], columnas[termina]), actual[termina])
+        inicio = np.where(m & (actual == 0), t, inicio)
+        actual = np.where(m, actual + 1, 0)
+    return salida.reshape((n_dias, *forma))
+
+
+def evaluar_por_dia(rh, t_c, perfil, dia_idx, n_dias):
+    """(nivel, revisar_campo, horas) por día; misma regla y misma zona dudosa que `evaluar`."""
+    horas = rachas_por_dia(horas_favorables(rh, t_c, perfil), dia_idx, n_dias)
+    horas_d = rachas_por_dia(horas_favorables(rh, t_c, perfil, RMSE_RH), dia_idx, n_dias)
+    nivel = nivel_desde_horas(horas, perfil)
+    return nivel, nivel_desde_horas(horas_d, perfil) > nivel, horas

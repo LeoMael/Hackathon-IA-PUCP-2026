@@ -14,7 +14,7 @@ import numpy as np
 import modelo
 from gfs_forecast import get_gfs_forecast
 from grilla import cargar_grilla
-from riesgo import RMSE_RH, cargar_perfiles, evaluar, franjas_calmas, ventana_critica
+from riesgo import RMSE_RH, cargar_perfiles, evaluar, evaluar_por_dia, franjas_calmas, ventana_critica
 
 APP = Path(__file__).resolve().parent
 SALIDAS = APP / "salidas"
@@ -39,6 +39,17 @@ def a_lista(a, nd=1):
 
 def horas_lima(horas_utc):
     return (np.array([int(h[-2:]) for h in horas_utc]) - 5) % 24
+
+
+def dias_lima(horas_utc):
+    """(lista de días [{fecha, inicio, fin}], índice de día por hora) según la fecha en hora de Lima."""
+    t = np.array([np.datetime64(f"{h[:4]}-{h[4:6]}-{h[6:8]}T{h[8:10]}") for h in horas_utc]) - np.timedelta64(5, "h")
+    fechas = [str(x)[:10] for x in t]
+    unicas = list(dict.fromkeys(fechas))
+    idx = np.array([unicas.index(f) for f in fechas])
+    dias = [{"fecha": f, "inicio": int(np.argmax(idx == k)), "fin": int(len(idx) - 1 - np.argmax(idx[::-1] == k))}
+            for k, f in enumerate(unicas)]
+    return dias, idx
 
 
 # ---------- GFS ----------
@@ -70,8 +81,8 @@ def celda_mas_cercana(lat, lon, g=None):
     return int(np.argmin(np.abs(g["lats"] - lat))), int(np.argmin(np.abs(g["lons"] - lon)))
 
 
-def datos_celda(i, j, fino, grueso, hl, perfil, horizontes):
-    """Lo que la interfaz necesita de una celda: niveles por horizonte, ventana, franjas calmas y series."""
+def datos_celda(i, j, fino, grueso, hl, perfil, horizontes, dia_idx):
+    """Lo que la interfaz necesita de una celda: niveles por horizonte y por día, ventana, franjas calmas y series."""
     rh, t, u, v = (c[:, i, j] for c in fino)
     rhg, tg = grueso[0][:, i, j], grueso[1][:, i, j]
     por_h = {}
@@ -81,9 +92,14 @@ def datos_celda(i, j, fino, grueso, hl, perfil, horizontes):
         vent = ventana_critica(rh, t, perfil, h)
         por_h[str(h)] = {"nivel_3km": int(n3), "nivel_gfs": int(ng), "revisar_campo": bool(rc),
                          "ventana": None if vent is None else {"inicio": vent[0], "fin": vent[1], "horas": vent[2]}}
+    n_dias = int(dia_idx.max()) + 1
+    nd3, rd3, hd3 = evaluar_por_dia(rh, t, perfil, dia_idx, n_dias)
+    ndg, _, _ = evaluar_por_dia(rhg, tg, perfil, dia_idx, n_dias)
+    por_dia = [{"nivel_3km": int(nd3[k]), "nivel_gfs": int(ndg[k]), "revisar_campo": bool(rd3[k]), "horas": int(hd3[k])}
+               for k in range(n_dias)]
     g = cargar_grilla()
     return {"lat": round(float(g["lats"][i]), 4), "lon": round(float(g["lons"][j]), 4),
-            "altitud": int(round(g["dem"][i, j])), "celda": [i, j], "por_horizonte": por_h,
+            "altitud": int(round(g["dem"][i, j])), "celda": [i, j], "por_horizonte": por_h, "por_dia": por_dia,
             "franjas_calmas": franjas_calmas(u, v, hl, perfil),
             "serie": {"rh": a_lista(rh), "t_c": a_lista(t), "u_ms": a_lista(u), "v_ms": a_lista(v)},
             "serie_gfs": {"rh": a_lista(rhg), "t_c": a_lista(tg)}}
@@ -100,8 +116,12 @@ def armar(horas, fino, grueso, *, emision_utc, fuente, modelo_info, ejemplo=Fals
     zlo, zhi = perfil["zona_m"]
     zona = (g["dem"] >= zlo) & (g["dem"] <= zhi)
     hl = horas_lima(horas)
+    dias, dia_idx = dias_lima(horas)
 
-    celdas = {"nivel_3km": {}, "nivel_gfs": {}}
+    celdas = {"nivel_3km": {}, "nivel_gfs": {}, "dia_3km": [], "dia_gfs": []}
+    for clave, campos in (("dia_3km", fino), ("dia_gfs", grueso)):
+        nivel, _, _ = evaluar_por_dia(campos[0], campos[1], perfil, dia_idx, len(dias))
+        celdas[clave] = [np.where(zona, n, -1).tolist() for n in nivel]
     for h in horizontes:
         for clave, campos in (("nivel_3km", fino), ("nivel_gfs", grueso)):
             nivel, _ = evaluar(campos[0], campos[1], perfil, h)
@@ -112,11 +132,11 @@ def armar(horas, fino, grueso, *, emision_utc, fuente, modelo_info, ejemplo=Fals
     for pid, nombre, la, lo, cultivo, etapa in PARCELAS_DEMO:   # la celda dentro de la zona más cercana
         k = int(np.argmin((g["lats"][ii] - la) ** 2 + (g["lons"][jj] - lo) ** 2))
         parcelas.append({"id": pid, "nombre": nombre, "cultivo": cultivo, "etapa": etapa,
-                         **datos_celda(int(ii[k]), int(jj[k]), fino, grueso, hl, perfil, horizontes)})
+                         **datos_celda(int(ii[k]), int(jj[k]), fino, grueso, hl, perfil, horizontes, dia_idx)})
 
     return {
         "ejemplo": ejemplo, "emision_utc": emision_utc, "fuente": fuente, "perfil": perfil_nombre,
-        "modelo": modelo_info, "horas_utc": list(horas), "horizontes": horizontes,
+        "modelo": modelo_info, "horas_utc": list(horas), "horizontes": horizontes, "dias": dias,
         "grilla": {"lats": a_lista(g["lats"], 4), "lons": a_lista(g["lons"], 4),
                    "dem": np.round(g["dem"]).astype(int).tolist()},
         "perfil_cfg": {"rh_min": perfil["rh_min"], "t_rango_c": perfil["t_rango_c"], "rmse_rh": RMSE_RH,
@@ -140,7 +160,7 @@ def calcular():
     horas = [str(h) for h in horas]
     respuesta = armar(horas, fino, grueso, emision_utc=horas[0], fuente=fuente, modelo_info=modelo.info())
     respuesta["generado_utc"] = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
-    interno = {"fino": fino, "grueso": grueso, "hl": horas_lima(horas),
+    interno = {"fino": fino, "grueso": grueso, "hl": horas_lima(horas), "dia_idx": dias_lima(horas)[1],
                "perfil": cargar_perfiles()[PERFIL], "horizontes": respuesta["horizontes"]}
     return respuesta, interno
 

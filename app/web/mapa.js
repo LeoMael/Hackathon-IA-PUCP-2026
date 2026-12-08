@@ -4,7 +4,7 @@
   const NOMBRE = ["Sin alerta", "Bajo", "Medio", "Alto"];
   const R_TIERRA = 6371;
 
-  let mapa, capaCeldas, capaParcelas, capaFoco, capaSeleccion, grilla, dLat, dLon, alClicVacio, alClicParcela;
+  let mapa, capaCeldas, capaParcelas, capaFoco, capaSeleccion, capaReportes, capaUbicacion, grilla, dLat, dLon, alClicVacio, alClicParcela;
 
   function limitesCelda(i, j) {
     const la = grilla.lats[i], lo = grilla.lons[j];
@@ -59,6 +59,22 @@
     capaFoco = L.layerGroup().addTo(mapa);
     capaSeleccion = L.layerGroup().addTo(mapa);
     capaParcelas = L.layerGroup().addTo(mapa);
+    capaReportes = L.layerGroup().addTo(mapa);
+    capaUbicacion = L.layerGroup().addTo(mapa);
+
+    /* Botón "mi ubicación": en campo, ver el pronóstico de la celda donde uno está parado. */
+    const Ubicacion = L.Control.extend({
+      options: { position: "topleft" },
+      onAdd() {
+        const b = L.DomUtil.create("button", "boton-ubicacion");
+        b.type = "button"; b.title = "Mi ubicación"; b.setAttribute("aria-label", "Ir a mi ubicación");
+        b.innerHTML = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
+        L.DomEvent.disableClickPropagation(b);
+        L.DomEvent.on(b, "click", () => opciones.alPedirUbicacion && opciones.alPedirUbicacion());
+        return b;
+      },
+    });
+    new Ubicacion().addTo(mapa);
 
     const sur = grilla.lats[0], norte = grilla.lats[grilla.lats.length - 1];
     const oeste = grilla.lons[0], este = grilla.lons[grilla.lons.length - 1];
@@ -111,17 +127,39 @@
     L.rectangle(limitesCelda(celda[0], celda[1]), { color: "#ffffff", weight: 2.5, fill: false, interactive: false }).addTo(capaSeleccion);
   }
 
-  /* cuñas: lista de {rumbo} (hacia dónde sopla el viento) para dibujar desde el foco. */
-  function mostrarFoco(foco, cunas, cfg) {
+  /* fuentes: lista de {foco: {lat, lon}, cunas: [{rumbo}]}; rumbo = hacia dónde sopla el viento. */
+  function mostrarFocos(fuentes, cfg) {
     capaFoco.clearLayers();
-    if (!foco) return;
-    const op = Math.max(0.05, Math.min(0.22, 1.6 / Math.max(cunas.length, 1)));
-    cunas.forEach((c) => {
-      const pts = [[foco.lat, foco.lon]];
-      for (let a = -cfg.abanico_grados; a <= cfg.abanico_grados; a += 6) pts.push(destino(foco.lat, foco.lon, c.rumbo + a, cfg.alcance_km));
-      L.polygon(pts, { stroke: false, fillColor: "#a13a17", fillOpacity: op, interactive: false }).addTo(capaFoco);
+    fuentes.forEach(({ foco, cunas }) => {
+      const op = Math.max(0.05, Math.min(0.22, 1.6 / Math.max(cunas.length, 1)));
+      cunas.forEach((c) => {
+        const pts = [[foco.lat, foco.lon]];
+        for (let a = -cfg.abanico_grados; a <= cfg.abanico_grados; a += 6) pts.push(destino(foco.lat, foco.lon, c.rumbo + a, cfg.alcance_km));
+        L.polygon(pts, { stroke: false, fillColor: "#a13a17", fillOpacity: op, interactive: false }).addTo(capaFoco);
+      });
+      L.circle([foco.lat, foco.lon], { radius: cfg.alcance_km * 1000, color: "#ffffff", weight: 1, dashArray: "4 6", fill: false, interactive: false }).addTo(capaFoco);
     });
-    L.circle([foco.lat, foco.lon], { radius: cfg.alcance_km * 1000, color: "#ffffff", weight: 1, dashArray: "4 6", fill: false, interactive: false }).addTo(capaFoco);
+  }
+
+  /* Reportes de roya vista en campo: rombo oscuro con "!" (distinto de los círculos de parcela). */
+  function pintarReportes(reportes, alClic) {
+    capaReportes.clearLayers();
+    reportes.forEach((r) => {
+      const m = L.marker([r.lat, r.lon], {
+        // si es el reporte de una parcela, el rombo va arriba a la derecha para no tapar su número
+        icon: L.divIcon({ className: "", html: `<div class="reporte"><span>!</span></div>`, iconSize: [24, 24], iconAnchor: r.parcela ? [-2, 26] : [12, 12] }),
+        title: "Roya reportada", zIndexOffset: 500,
+      });
+      m.on("click", (e) => { L.DomEvent.stopPropagation(e); alClic(r, e.latlng); });
+      capaReportes.addLayer(m);
+    });
+  }
+
+  function marcarUbicacion(lat, lon, precisionM) {
+    capaUbicacion.clearLayers();
+    if (precisionM) L.circle([lat, lon], { radius: precisionM, color: "#2b6cb0", weight: 1, fillOpacity: 0.08, interactive: false }).addTo(capaUbicacion);
+    L.circleMarker([lat, lon], { radius: 7, color: "#ffffff", weight: 2.5, fillColor: "#2b6cb0", fillOpacity: 1, interactive: false }).addTo(capaUbicacion);
+    mapa.setView([lat, lon], Math.max(mapa.getZoom(), 11));
   }
 
   function centrar(lat, lon) { mapa.panTo([lat, lon]); }
@@ -129,5 +167,6 @@
   function popup(latlng, html) { return L.popup().setLatLng(latlng).setContent(html).openOn(mapa); }
   function cerrarPopup() { mapa.closePopup(); }
 
-  window.Mapa = { iniciar, pintarCeldas, pintarParcelas, destacarCelda, mostrarFoco, centrar, popup, cerrarPopup, distanciaYRumbo, NOMBRE };
+  window.Mapa = { iniciar, pintarCeldas, pintarParcelas, pintarReportes, destacarCelda, mostrarFocos, marcarUbicacion,
+                  celdaMasCercana: (lat, lon) => celdaMasCercana(lat, lon), centrar, popup, cerrarPopup, distanciaYRumbo, NOMBRE };
 })();
