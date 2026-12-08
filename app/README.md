@@ -32,14 +32,17 @@ Guía técnica del producto para el equipo: qué hace, con qué está hecho, có
 
 | Pieza | Elección | Por qué |
 |---|---|---|
-| Lenguaje | **Python 3.11+** | El modelo ya está en Python (numpy, scipy, torch): un solo lenguaje, sin API intermedia |
-| Interfaz | **Streamlit** | Dashboard de una pantalla en horas; se ve en celular; se despliega gratis |
-| Gráficos y mapa | **Plotly** | Gráfico horario con bandas de incertidumbre y mapa de celdas, interactivos |
-| Datos | **numpy + pandas** | Mapas en `.npz`; tablas de parcelas en `.csv` |
+| Backend | **Python 3.11+ con FastAPI + uvicorn** | El modelo ya está en Python (numpy, scipy, torch). FastAPI sirve la API **y** los archivos del frontend: **un solo proceso, un solo comando** |
+| Frontend | **HTML + CSS + JavaScript (módulos ES), sin compilación** | Control total del diseño (referencia: Agricolus). Sin Node ni npm: el evaluador solo necesita Python |
+| Mapa espacial | **Leaflet** + mapa base satelital (atribución visible) | Clic nativo para añadir parcela o marcar foco; capas de celdas de 3 km, comparación con GFS y abanico de viento |
+| Gráficos | **Chart.js** | Gráfico horario de RH (banda de ±8,5 %), T y viento |
+| Datos | **numpy + pandas** | Mapas en `.npz`; parcelas en `.csv` |
 | Configuración | **PyYAML** | Umbrales por cultivo en `perfiles.yaml`, sin tocar código |
 | Mensajería | **Enlace `wa.me`** | Abre WhatsApp con el texto listo; sin API, sin clave, reproducible |
 
-Descartado para el hackathon: frontend aparte (React) + API (FastAPI), base de datos, login. Duplican el trabajo sin sumar puntos de la rúbrica.
+- **Librerías del frontend copiadas en `web/vendor/`** (Leaflet, Chart.js), para que la demo funcione sin internet. Sin red, el mapa base satelital no carga: se muestran las celdas sobre un fondo neutro.
+- **Por qué FastAPI y no solo archivos estáticos:** al añadir una parcela nueva en el mapa hace falta la serie horaria de su celda. Mandar la grilla completa al navegador serían millones de valores; `/api/celda` la entrega bajo demanda.
+- **Descartado:** Streamlit (diseño y mapa limitados), React con Vite (obliga a tener Node o a subir archivos compilados), base de datos, login.
 
 ---
 
@@ -56,21 +59,29 @@ Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ mode
                     │                         salidas/pronostico_latest.npz + .json ◀────┘                │
                     └──────────────────────────────────────────────────────────────────────────────────┘
                                                          │
-                    ┌──────────────── app.py (Streamlit, solo lee) ──────────────────┐
-                    │ parcelas.csv ──▶ priorizacion.py (nivel × etapa × observación)  │
-                    │ registros.csv ◀── verificación en campo (3 clics)               │
-                    │ mensajes.py ──▶ aviso WhatsApp (castellano / quechua)           │
+                    ┌──────────── servidor.py (FastAPI, uvicorn) ─────────────────────┐
+                    │ GET  /api/pronostico  → JSON del contrato (lee salidas/)        │
+                    │ GET  /api/celda?lat&lon → serie horaria 3 km y GFS de esa celda  │
+                    │ POST /api/foco        → parcelas y celdas viento abajo          │
+                    │ POST /api/registro    → guarda verificación en registros.csv    │
+                    │ POST /api/refrescar   → vuelve a correr pronostico.py           │
+                    │ GET  /                → web/ (index.html, app.js, estilos.css)   │
+                    └──────────────────────────────┬──────────────────────────────────┘
+                                                   │ fetch()
+                    ┌──────────── navegador (web/) ▼──────────────────────────────────┐
+                    │ mapa Leaflet · tabla priorizada · detalle Chart.js · WhatsApp   │
+                    │ priorización (nivel × etapa × observación) con priorizacion.py  │
                     └─────────────────────────────────────────────────────────────────┘
 ```
 
-**Por qué dos procesos:** el cálculo pesado (descarga + modelo) corre una vez por ciclo del GFS. La interfaz solo lee el resultado, así que carga al instante, no gasta cuota de Open-Meteo y sigue funcionando si Open-Meteo falla en plena demo. Si `pronostico_latest` no existe o tiene más de 6 h, `app.py` llama a `pronostico.py` una vez.
+**Por qué el cálculo va aparte de la interfaz:** la descarga y el modelo corren una vez por ciclo del GFS. La API solo lee el resultado, así que la interfaz carga al instante, no gasta cuota de Open-Meteo y sigue funcionando si Open-Meteo falla en plena demo. Al arrancar, si `pronostico_latest` no existe o tiene más de 6 h, `servidor.py` corre `pronostico.py` una vez. Ambos se ejecutan dentro del mismo proceso.
 
 ### Archivos
 
 ```
 app/
 ├── README.md            ← este archivo
-├── app.py               ← Streamlit: barra, tabla, detalle, mapa, modal, WhatsApp
+├── servidor.py          ← FastAPI: API + archivos de web/
 ├── pronostico.py        ← job: GFS → modelo → riesgo (3 km y GFS) → salidas/
 ├── modelo.py            ← carga models/ y expone predecir()
 ├── riesgo.py            ← rachas favorables, niveles, horas dudosas, viento calmo, foco → viento abajo
@@ -82,7 +93,14 @@ app/
 ├── gfs_forecast.py      ← OFICIAL, no modificar
 ├── gfs_cache.npz        ← respaldo del GFS, versionado para la demo y los evaluadores
 ├── ejemplo_producto.py  ← ejemplo oficial de la plantilla (referencia)
-└── salidas/             ← pronostico_latest.npz/.json (generado; no versionar)
+├── salidas/             ← pronostico_latest.npz/.json (generado; no versionar)
+└── web/
+    ├── index.html       ← una sola pantalla
+    ├── app.js           ← estado, llamadas a la API, tabla, detalle, WhatsApp
+    ├── mapa.js          ← Leaflet: celdas, comparación con GFS, foco y abanico de viento
+    ├── estilos.css      ← paleta y tipografía
+    ├── img/             ← referencias de síntomas y signos (dibujos propios o con licencia libre)
+    └── vendor/          ← copias de Leaflet y Chart.js
 ```
 
 ### Interfaz del modelo (`modelo.py`)
@@ -156,7 +174,9 @@ cebada_roya:
 
 ---
 
-## 5. Interfaz (`app.py`): una sola pantalla
+## 5. Interfaz (`web/`): una sola pantalla
+
+Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel lateral (derecha) con la tabla y el detalle. En celular, el mapa va arriba y el panel debajo.
 
 1. **Barra:** emisión del GFS en hora de Lima, fuente (en vivo o caché), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Avisos SENAMHI (externo)" y "Validación y límites".
 2. **Tabla de parcelas (centro del producto):** parcela y altitud · etapa · riesgo 3 km · ventana crítica · según GFS · acciones. Ordenada por prioridad, con una línea encima del tipo *"Con GFS: 2 en alerta; a 3 km: 4 (2 que el GFS no veía)"*.
@@ -174,7 +194,8 @@ Fuera del alcance: órdenes de sí/no, lluvia o radiación presentadas como sali
 ```bash
 # desde la raíz del repo
 pip install -r requirements.txt
-streamlit run app/app.py
+uvicorn app.servidor:app --port 8000
+# abrir http://localhost:8000
 ```
 
 - Sin internet, o si Open-Meteo falla, usa `app/gfs_cache.npz` y lo indica en la barra.
@@ -184,8 +205,8 @@ streamlit run app/app.py
 ## 7. Despliegue
 
 1. **Local** (obligatorio y suficiente según las Bases): sección 6.
-2. **Hugging Face Spaces, CPU gratis** (opcional, si sobra tiempo): soporta Streamlit y aguanta torch.
-3. Streamlit Community Cloud: solo si el modelo es liviano (~1 GB de RAM).
+2. **Hugging Face Spaces, CPU gratis, con Docker** (opcional, si sobra tiempo): un `Dockerfile` que instala `requirements.txt` y corre `uvicorn app.servidor:app --host 0.0.0.0 --port 7860`. Aguanta torch.
+3. Alternativa: Render u otro servicio con plan gratuito para contenedores (se suspende si nadie lo usa; el primer acceso tarda).
 
 Si se despliega, mantenerlo en línea es responsabilidad del equipo y no hay extensiones de plazo. La demo debe poder hacerse en local con la caché.
 
