@@ -24,7 +24,7 @@
   const estado = {
     datos: null, modo: "vivo", servidor: false, perfil: PERFIL_DEFECTO, horizonte: 72, cultivo: "todos", fuente: "3km",
     dia: null,            // null = el mapa muestra el horizonte; número = un día concreto
-    seleccion: null, temporal: null, climaAbierto: false,   // temporal: punto del mapa inspeccionado (no se guarda)
+    seleccion: null, temporal: null, climaAbierto: false, reproduciendo: null,   // temporal: punto del mapa inspeccionado (no se guarda)
     compartido: { parcelas: [], reportes: [], etapas: {}, obs: {} },
     graficos: [],
   };
@@ -49,6 +49,25 @@
   function hace(iso) {
     const h = (Date.now() - new Date(iso).getTime()) / 3.6e6;
     return h < 1 ? "hace menos de 1 h" : h < 48 ? `hace ${Math.round(h)} h` : `hace ${Math.round(h / 24)} días`;
+  }
+
+  /* ---------- íconos (trazo, 24×24, heredan el color del texto) ---------- */
+  const TRAZOS = {
+    alerta: '<path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17v.01"/>',
+    rombo: '<path d="M12 3l9 9-9 9-9-9z"/><path d="M12 8.5v4M12 15.5v.01"/>',
+    calendario: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    mapa: '<path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6z"/><path d="M9 4v14M15 6v14"/>',
+    gota: '<path d="M12 3.5c3.5 4.2 6 7.6 6 10.5a6 6 0 0 1-12 0c0-2.9 2.5-6.3 6-10.5z"/>',
+    termometro: '<path d="M10 4.5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 9v7"/>',
+    viento: '<path d="M3 9h11a3 3 0 1 0-3-3M3 15h14a3 3 0 1 1-3 3M3 12h6"/>',
+    reloj: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    espiga: '<path d="M12 21V8"/><path d="M12 12c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 0c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4zm0-4.5c-1.8 0-3-1.2-3-3 1.8 0 3 1.2 3 3zm0 0c1.8 0 3-1.2 3-3-1.8 0-3 1.2-3 3z"/>',
+    montana: '<path d="M3 19l6-10 4 6 2-3 6 7z"/>',
+    play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>',
+    pausa: '<path d="M8 5.5h3v13H8zM13 5.5h3v13h-3z" fill="currentColor" stroke="none"/>',
+  };
+  function ic(nombre, clase = "") {
+    return `<svg class="ic ${clase}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${TRAZOS[nombre]}</svg>`;
   }
 
   /* ---------- ayudas (?), avisos y confirmaciones dentro de la página ---------- */
@@ -317,12 +336,37 @@
     const cont = document.getElementById("selector-dias");
     const dias = estado.datos.dias || [];
     cont.parentElement.hidden = !dias.length;
-    cont.innerHTML = `<button type="button" data-dia="" class="${estado.dia === null ? "activo" : ""}">Próximas ${textoHorizonte()}</button>` +
+    const rep = document.getElementById("reproducir");
+    rep.innerHTML = ic(estado.reproduciendo ? "pausa" : "play");
+    rep.setAttribute("aria-label", estado.reproduciendo ? "Detener el recorrido" : "Recorrer los días en el mapa");
+    rep.classList.toggle("activo", !!estado.reproduciendo);
+    cont.innerHTML = `<button type="button" data-dia="" class="${estado.dia === null ? "activo" : ""}">${textoHorizonte()}</button>` +
       dias.map((d, k) => `<button type="button" data-dia="${k}" class="${estado.dia === k ? "activo" : ""}" title="${d.fin - d.inicio + 1 < 24 ? "Día parcial: " + (d.fin - d.inicio + 1) + " h de pronóstico" : ""}">${etiquetaDia(k)}${d.fin - d.inicio + 1 < 24 ? "*" : ""}</button>`).join("");
     cont.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+      detenerRecorrido();
       estado.dia = b.dataset.dia === "" ? null : +b.dataset.dia;
       render();
     }));
+  }
+
+  /* ▶ recorre los días en el mapa (solo se repinta el mapa, no el panel). */
+  function detenerRecorrido() {
+    if (!estado.reproduciendo) return;
+    clearInterval(estado.reproduciendo);
+    estado.reproduciendo = null;
+    renderSelectorDias();
+  }
+  function alternarRecorrido() {
+    if (estado.reproduciendo) { detenerRecorrido(); return; }
+    const n = estado.datos.dias.length;
+    const paso = () => {
+      estado.dia = estado.dia === null || estado.dia >= n - 1 ? 0 : estado.dia + 1;
+      renderSelectorDias(); renderMapa(vista().lista);
+      document.querySelectorAll(".franja-dias .dia").forEach((d) => d.classList.toggle("activo", +d.dataset.dia === estado.dia));
+      if (estado.dia >= n - 1) { clearInterval(estado.reproduciendo); estado.reproduciendo = null; setTimeout(renderSelectorDias, 0); }
+    };
+    estado.reproduciendo = setInterval(paso, 1300);
+    paso();
   }
 
   /* Primer día con riesgo medio o alto dentro del horizonte elegido. */
@@ -355,6 +399,28 @@
     return `<div class="que-hacer"><h3>Qué hacer en las próximas ${textoHorizonte()}</h3><ul>${lineas.join("")}</ul></div>`;
   }
 
+  function renderIndicadores(lista) {
+    const activas = lista.filter((p) => p.etapa !== "llenado_madurez");
+    const revisar = activas.filter((p) => p.conRoya || p.horasFoco || p.nivel >= 2).length;
+    const nRep = estado.compartido.reportes.length;
+    // día con más parcelas en riesgo medio o alto (dentro del horizonte)
+    let mejor = null;
+    (estado.datos.dias || []).forEach((d, k) => {
+      if (d.inicio >= estado.horizonte) return;
+      const n = lista.filter((p) => p.por_dia && p.por_dia[k] && p.por_dia[k].nivel_3km >= 2).length;
+      if (n && (!mejor || n > mejor.n)) mejor = { k, n };
+    });
+    const zona = (m) => { let a = 0, t = 0; m.forEach((f) => f.forEach((n) => { if (n >= 0) { t++; if (n >= 2) a++; } })); return Math.round(100 * a / Math.max(t, 1)); };
+    const c = estado.datos.celdas, h = String(estado.horizonte);
+    const tile = (icono, clase, valor, etiqueta, sub) =>
+      `<div class="indicador ${clase}"><span class="ind-ic">${ic(icono)}</span><div><b>${valor}</b><span>${etiqueta}</span>${sub ? `<small>${sub}</small>` : ""}</div></div>`;
+    document.getElementById("indicadores").innerHTML =
+      tile("alerta", revisar ? "caliente" : "", revisar, `parcela${revisar === 1 ? "" : "s"} a revisar`, `de ${lista.length} · próximas ${textoHorizonte()}`) +
+      tile("rombo", nRep ? "roya" : "", nRep, `roya${nRep === 1 ? "" : "s"} reportada${nRep === 1 ? "" : "s"}`, "últimas 3 semanas") +
+      tile("calendario", mejor ? "caliente" : "", mejor ? etiquetaDia(mejor.k) : "—", "día más crítico", mejor ? `${mejor.n} parcela${mejor.n > 1 ? "s" : ""} en riesgo` : "sin días de riesgo medio") +
+      tile("mapa", "", `${zona(c.nivel_3km[h])} %`, "de la zona en alerta", `global: ${zona(c.nivel_gfs[h])} %`);
+  }
+
   function renderResumen(lista) {
     const alerta3 = lista.filter((p) => p.nivel >= 2), alertaG = lista.filter((p) => p.nivelGfs >= 2);
     const nuevas = lista.filter((p) => p.nivel >= 2 && p.nivelGfs < 2).length;
@@ -373,41 +439,49 @@
 
   function miniDias(p) {
     if (!p.por_dia || !p.por_dia.length) return "";
-    return `<div class="mini-dias" aria-label="Riesgo por día">${p.por_dia.map((d, k) =>
-      `<i class="n${d.nivel_3km}" title="${etiquetaDia(k)}: ${NIVEL[d.nivel_3km]}"></i>`).join("")}</div>`;
+    return `<span class="mini-dias" aria-hidden="true">${p.por_dia.map((d, k) =>
+      `<i class="n${d.nivel_3km}" title="${etiquetaDia(k)}: ${NIVEL[d.nivel_3km]}"><em>${etiquetaDia(k).charAt(0)}</em></i>`).join("")}</span>`;
   }
 
-  function renderTabla(lista) {
-    const tbody = document.querySelector("#tabla tbody");
+  function textoCuando(p) {
+    if (!p.ventana || p.nivel === 0) return "Sin horas de riesgo seguidas";
+    return `${fmtDiaHora.format(hora(p.ventana.inicio))}–${fmtHora.format(hora(p.ventana.fin + 1))} · ${p.ventana.horas} h seguidas`;
+  }
+
+  function renderLista(lista) {
+    const cont = document.getElementById("lista");
+    document.getElementById("lista-cuenta").textContent = lista.length ? `· ${lista.length}` : "";
     if (!lista.length) {
       const filtro = estado.cultivo !== "todos";
-      tbody.innerHTML = `<tr class="vacia"><td colspan="6"><b>${filtro ? `No hay parcelas de ${estado.cultivo}.` : "Todavía no hay parcelas."}</b><br>` +
-        `${filtro ? "Cambie el filtro de cultivo o añada una." : "Toque su chacra en el mapa y elija «Añadir parcela», o use su ubicación si está en el campo."}` +
-        `<div class="acciones"><button type="button" class="boton secundario" id="vacia-ubicacion">Usar mi ubicación</button></div></td></tr>`;
+      cont.innerHTML = `<div class="vacia">${ic("espiga", "grande")}<b>${filtro ? `No hay parcelas de ${estado.cultivo}.` : "Todavía no hay parcelas."}</b>` +
+        `<span>${filtro ? "Cambie el filtro de cultivo o añada una." : "Toque su chacra en el mapa y elija «Añadir parcela», o use su ubicación si está en el campo."}</span>` +
+        `<button type="button" class="boton secundario" id="vacia-ubicacion">Usar mi ubicación</button></div>`;
       document.getElementById("vacia-ubicacion").addEventListener("click", pedirUbicacion);
       return;
     }
-    tbody.innerHTML = lista.map((p) => {
+    cont.innerHTML = lista.map((p) => {
       const etiquetas = [
-        p.conRoya ? `<span class="etiqueta foco">roya ${p.reporte ? "reportada" : "observada"}</span>` : "",
-        p.horasFoco ? `<span class="etiqueta foco">viento de foco · ${p.horasFoco} h</span>` : "",
+        p.conRoya ? `<span class="etiqueta foco">${ic("rombo")}roya ${p.reporte ? "reportada" : "observada"}</span>` : "",
+        p.horasFoco ? `<span class="etiqueta foco">${ic("viento")}viento de foco · ${p.horasFoco} h</span>` : "",
         p.revisar ? `<span class="etiqueta campo" title="${AYUDA.revisar}">revisar campo</span>` : "",
       ].join("");
-      const opciones = Object.entries(ETAPAS).map(([k, v]) => `<option value="${k}" ${k === p.etapa ? "selected" : ""}>${v}</option>`).join("");
-      return `<tr data-id="${esc(p.id)}" class="${p.id === estado.seleccion && !estado.temporal ? "seleccionada" : ""}">
-        <td class="orden">${p.orden}</td>
-        <td><div class="nombre">${esc(nombreCorto(p.nombre))}</div><div class="alt">${p.altitud ? p.altitud.toLocaleString("es-PE") + " m" : ""}</div>${miniDias(p)}</td>
-        <td><div class="alt" style="text-transform:capitalize">${esc(p.cultivo)}</div><select data-etapa="${esc(p.id)}" aria-label="Etapa del cultivo">${opciones}</select></td>
-        <td>${insignia(p.nivel)}<div class="etiquetas">${etiquetas}</div></td>
-        <td class="ventana">${textoVentana(p.ventana, p.nivel)}</td>
-        <td>${insignia(p.nivelGfs, "gfs")}</td>
-      </tr>`;
+      const sel = p.id === estado.seleccion && !estado.temporal;
+      return `<button type="button" class="parcela n${p.nivel} ${sel ? "sel" : ""}" data-id="${esc(p.id)}" aria-pressed="${sel}">
+        <span class="p-orden">${p.orden}</span>
+        <span class="p-cuerpo">
+          <span class="p-nombre">${esc(nombreCorto(p.nombre))}</span>
+          <span class="p-meta">${ic("espiga")}<span class="cap">${esc(p.cultivo)}</span> · ${ETAPAS[p.etapa]}${p.altitud ? ` · <span class="nw">${ic("montana")}${p.altitud.toLocaleString("es-PE")} m</span>` : ""}</span>
+          <span class="p-cuando">${ic("reloj")}${textoCuando(p)}</span>
+          ${etiquetas ? `<span class="etiquetas">${etiquetas}</span>` : ""}
+        </span>
+        <span class="p-lado">
+          ${insignia(p.nivel)}
+          <span class="p-global">Global: ${NIVEL[p.nivelGfs]}</span>
+          ${miniDias(p)}
+        </span>
+      </button>`;
     }).join("");
-    tbody.querySelectorAll("tr").forEach((tr) => tr.addEventListener("click", () => seleccionar(tr.dataset.id, true)));
-    tbody.querySelectorAll("select[data-etapa]").forEach((s) => {
-      s.addEventListener("click", (e) => e.stopPropagation());
-      s.addEventListener("change", () => guardarYRender(almacen.etapa(s.dataset.etapa, s.value)));
-    });
+    cont.querySelectorAll(".parcela").forEach((b) => b.addEventListener("click", () => seleccionar(b.dataset.id, true)));
   }
 
   /* ---------- detalle ---------- */
@@ -454,6 +528,32 @@
       </details>`;
   }
 
+  /* Resumen del clima del período en 4 cifras, antes de los gráficos. */
+  function climaResumen(p) {
+    if (!p.serie) return "";
+    const n = Math.min(estado.horizonte, p.serie.rh.length);
+    const rh = p.serie.rh.slice(0, n), t = p.serie.t_c.slice(0, n);
+    const vel = p.serie.u_ms.slice(0, n).map((u, i) => Math.hypot(u, p.serie.v_ms[i]) * 3.6);
+    const humedas = rh.filter((x) => x >= estado.perfil.rh_min).length;
+    const chip = (icono, valor, texto) => `<div class="chip-clima">${ic(icono)}<b>${valor}</b><small>${texto}</small></div>`;
+    return `<div class="clima-resumen">
+      ${chip("gota", `${Math.round(Math.max(...rh))} %`, `humedad máx. · ${humedas} h ≥ ${estado.perfil.rh_min} %`)}
+      ${chip("termometro", `${Math.round(Math.min(...t))}–${Math.round(Math.max(...t))} °C`, "mín. y máx.")}
+      ${chip("viento", `${Math.round(Math.max(...vel))} km/h`, "viento máx.")}
+      ${chip("reloj", p.ventana && p.nivel ? `${p.ventana.horas} h` : "—", "racha favorable")}
+    </div>`;
+  }
+
+  function cabeceraDetalle(p, titulo, meta) {
+    return `<div class="det-cab">
+      <div class="det-titulo">
+        ${p.orden && !p.temporal ? `<span class="p-orden">${p.orden}</span>` : `<span class="p-orden punto">${ic("mapa")}</span>`}
+        <div><h3>${titulo}</h3><div class="det-meta">${meta}</div></div>
+      </div>
+      <div class="det-nivel n${p.nivel}"><span>Riesgo</span><b>${NIVEL[p.nivel]}</b><small>global: ${NIVEL[p.nivelGfs].toLowerCase()}</small></div>
+    </div>`;
+  }
+
   function renderDetalle(lista) {
     const cont = document.getElementById("detalle");
     estado.graficos.forEach((g) => g.destroy());
@@ -467,15 +567,11 @@
 
     if (p.temporal) {
       cont.innerHTML = `
-        <div class="detalle-cab">
-          <div>
-            <h3>Punto seleccionado</h3>
-            <div class="meta">${p.altitud ? p.altitud.toLocaleString("es-PE") + " m · " : ""}${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</div>
-            <div class="meta">${enZona(p.celda) ? "Toda la celda de 3×3 km comparte el mismo pronóstico." : "Fuera de la zona evaluada (2 800–3 900 m): el nivel es solo orientativo."}</div>
-          </div>
-          <div style="text-align:right">${insignia(p.nivel)}<div class="meta" style="margin-top:4px">Global: ${NIVEL[p.nivelGfs]}</div></div>
-        </div>
+        ${cabeceraDetalle(p, "Punto seleccionado",
+          `${p.altitud ? `${ic("montana")}${p.altitud.toLocaleString("es-PE")} m · ` : ""}${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}` +
+          `<br>${enZona(p.celda) ? "Toda la celda de 3×3 km comparte el mismo pronóstico." : "Fuera de la zona evaluada (2 800–3 900 m): el nivel es solo orientativo."}`)}
         <div class="recomendacion ${r.clase}">${r.texto}<small>Indica clima favorable para la roya, no confirma la enfermedad.</small></div>
+        ${climaResumen(p)}
         ${franjaDias(p)}
         ${p.serie ? graficosHtml() : sinSerie}
         <div class="acciones">
@@ -489,15 +585,11 @@
     } else {
       const esExtra = esDelEquipo(p.id);
       cont.innerHTML = `
-        <div class="detalle-cab">
-          <div>
-            <h3>${esc(nombreCorto(p.nombre))}</h3>
-            <div class="meta"><span style="text-transform:capitalize">${esc(p.cultivo)}</span> · ${ETAPAS[p.etapa]}${p.altitud ? " · " + p.altitud.toLocaleString("es-PE") + " m" : ""}</div>
-            <div class="meta">Toda la celda de 3×3 km comparte el mismo pronóstico.</div>
-          </div>
-          <div style="text-align:right">${insignia(p.nivel)}<div class="meta" style="margin-top:4px">Global: ${NIVEL[p.nivelGfs]}</div></div>
-        </div>
+        ${cabeceraDetalle(p, esc(nombreCorto(p.nombre)),
+          `${ic("espiga")}<span class="cap">${esc(p.cultivo)}</span> · <label class="det-etapa">Etapa <select id="det-etapa" aria-label="Etapa del cultivo">${Object.entries(ETAPAS).map(([k, v]) => `<option value="${k}" ${k === p.etapa ? "selected" : ""}>${v}</option>`).join("")}</select></label>` +
+          `${p.altitud ? ` · <span class="nw">${ic("montana")}${p.altitud.toLocaleString("es-PE")} m</span>` : ""}`)}
         <div class="recomendacion ${r.clase}">${r.texto}${r.nota ? `<small>${r.nota}</small>` : ""}<small>Indica clima favorable para la roya, no confirma la enfermedad.</small></div>
+        ${climaResumen(p)}
         ${p.reporte ? `<div class="aviso-reporte"><b>Roya reportada</b> ${hace(p.reporte.fecha_utc)}: ${TIPO_REPORTE[p.reporte.tipo]}${p.reporte.nota ? ` · “${esc(p.reporte.nota)}”` : ""}. Se usa como foco para las parcelas viento abajo.</div>` : ""}
         ${franjaDias(p)}
         ${p.serie ? graficosHtml() : sinSerie}
@@ -530,6 +622,7 @@
         guardarYRender(Promise.all(tareas)).then((ok) => { if (ok && reporta) avisarReporte(p.lat, p.lon); });
       }));
       cont.querySelector("#btn-wa").addEventListener("click", () => abrirWhatsApp(p));
+      cont.querySelector("#det-etapa").addEventListener("change", (e) => guardarYRender(almacen.etapa(p.id, e.target.value)));
       const rep = cont.querySelector("#btn-reportar");
       if (rep) rep.addEventListener("click", () => abrirReporte({ lat: p.lat, lon: p.lon, parcela: p.id, nombre: nombreCorto(p.nombre) }));
       const quitar = cont.querySelector("#btn-quitar-reporte");
@@ -848,9 +941,16 @@
   function render() {
     const { lista } = vista();
     renderSelectorDias();
+    renderIndicadores(lista);
     renderResumen(lista);
-    renderTabla(lista);
+    renderLista(lista);
     renderDetalle(lista);
+    renderMapa(lista);
+    const ec = document.getElementById("estado-compartido");
+    ec.textContent = estado.servidor ? "Parcelas y reportes compartidos con el equipo." : "Sin servidor: lo que agregue se guarda solo en este navegador.";
+  }
+
+  function renderMapa(lista) {
     const c = estado.datos.celdas;
     const porDia = estado.dia !== null && c.dia_3km;
     const m3 = porDia ? c.dia_3km[estado.dia] : c.nivel_3km[String(estado.horizonte)];
@@ -871,8 +971,6 @@
     } else {
       info.hidden = true;
     }
-    const ec = document.getElementById("estado-compartido");
-    ec.textContent = estado.servidor ? "Parcelas y reportes compartidos con el equipo." : "Sin servidor: lo que agregue se guarda solo en este navegador.";
   }
 
   function cargarScript(src) {
@@ -926,8 +1024,9 @@
     document.getElementById("abrir-bienvenida").addEventListener("click", () => bienvenida.showModal());
     bienvenida.addEventListener("close", () => localStorage.setItem(CLAVE + "bienvenida", "1"));
     if (!localStorage.getItem(CLAVE + "bienvenida") && estado.modo !== "demo") bienvenida.showModal();
-    document.querySelectorAll(".mapa-controles .segmentado button").forEach((b) => b.addEventListener("click", () => {
-      document.querySelectorAll(".mapa-controles .segmentado button").forEach((x) => x.classList.toggle("activo", x === b));
+    document.getElementById("reproducir").addEventListener("click", alternarRecorrido);
+    document.querySelectorAll(".mapa-barra .vista button").forEach((b) => b.addEventListener("click", () => {
+      document.querySelectorAll(".mapa-barra .vista button").forEach((x) => x.classList.toggle("activo", x === b));
       estado.fuente = b.dataset.fuente;
       render();
     }));

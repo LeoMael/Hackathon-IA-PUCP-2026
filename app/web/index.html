@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Roya 3K · Alerta de roya en trigo y cebada a 3 km</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect width=%2224%22 height=%2224%22 rx=%226%22 fill=%22%23123a26%22/%3E%3Cpath d=%22M12 20V9%22 stroke=%22%23fff%22 stroke-width=%221.8%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M12 13c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 0c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z%22 fill=%22%23f29d4b%22/%3E%3C/svg%3E">
   <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="preload" href="vendor/fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="estilos.css">
 </head>
 <body>
@@ -23,13 +25,12 @@
         <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 22V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zm0-4c3 0 5-2 5-5-3 0-5 2-5 5zm0 8c3 0 5-2 5-5-3 0-5 2-5 5zm0 0c-3 0-5-2-5-5 3 0 5 2 5 5z" fill="currentColor"/></svg>
       </span>
       <div>
-        <strong>Roya 3K</strong>
-        <span class="sub">Alerta de roya amarilla · trigo y cebada · Áncash</span>
+        <strong>Roya 3K <span class="sub">Alerta de roya amarilla · trigo y cebada · Áncash</span></strong>
+        <div class="emision" id="emision" title="Hora de emisión del pronóstico GFS (hora de Lima)">—</div>
       </div>
     </div>
 
     <div class="controles">
-      <div class="emision" id="emision" title="Hora de emisión del pronóstico GFS (hora de Lima)">—</div>
       <label class="control">Horizonte
         <select id="horizonte"></select>
       </label>
@@ -53,40 +54,31 @@
   <main class="layout">
     <section class="panel-mapa" aria-label="Mapa de riesgo">
       <div id="mapa"></div>
-      <div class="mapa-controles">
-        <div class="segmentado" role="group" aria-label="Fuente del mapa">
+      <div class="mapa-barra">
+        <div class="segmentado vista" role="group" aria-label="Qué muestra el mapa">
           <button type="button" class="activo" data-fuente="3km">Modelo 3 km</button>
           <button type="button" data-fuente="gfs" title="Pronóstico global GFS, celdas de 27 km, sin nuestro modelo">Global 27 km</button>
           <button type="button" data-fuente="comparar" title="Global a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
         </div>
-        <div class="leyenda" id="leyenda"></div>
+        <div class="linea-tiempo" role="group" aria-label="Período que muestra el mapa">
+          <button type="button" class="reproducir" id="reproducir" aria-label="Recorrer los días en el mapa" title="Recorrer los días"></button>
+          <div class="dias-mapa" id="selector-dias"></div>
+        </div>
       </div>
-      <div class="mapa-dias" role="group" aria-label="Período que muestra el mapa">
-        <span class="mapa-dias-titulo">Mapa:</span>
-        <div class="segmentado" id="selector-dias"></div>
-      </div>
+      <div class="leyenda" id="leyenda"></div>
       <div class="foco-info" id="foco-info" hidden></div>
     </section>
 
     <aside class="panel-lateral">
+      <section class="indicadores" id="indicadores" aria-label="Resumen"></section>
+      <section class="tarjeta tarjeta-accion" id="resumen"></section>
       <section class="tarjeta">
-        <div class="resumen" id="resumen"></div>
-        <div class="tabla-envoltura">
-          <table class="tabla" id="tabla">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Parcela</th>
-                <th>Cultivo · etapa</th>
-                <th>Riesgo <button type="button" class="info" data-info="riesgo" aria-label="Qué significa el riesgo">?</button></th>
-                <th>Cuándo <button type="button" class="info" data-info="ventana" aria-label="Qué significa cuándo">?</button></th>
-                <th>Global <button type="button" class="info" data-info="global" aria-label="Qué es el pronóstico global">?</button></th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+        <div class="lista-cab">
+          <h3>Parcelas <span class="cuenta" id="lista-cuenta"></span></h3>
+          <span class="ayuda">por prioridad · riesgo <button type="button" class="info" data-info="riesgo" aria-label="Qué significa el riesgo">?</button> · global <button type="button" class="info" data-info="global" aria-label="Qué es el pronóstico global">?</button></span>
         </div>
-        <p class="ayuda">Clic en una fila o en una parcela para ver el detalle. Clic en cualquier punto del mapa para ver su pronóstico, añadir una parcela o reportar roya. <span id="estado-compartido"></span></p>
+        <div class="lista" id="lista"></div>
+        <p class="ayuda">Toque una parcela para ver el detalle, o cualquier punto del mapa para ver su pronóstico, añadir una parcela o reportar roya. <span id="estado-compartido"></span></p>
       </section>
 
       <section class="tarjeta" id="detalle" hidden></section>

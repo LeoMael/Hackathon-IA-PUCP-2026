@@ -1,10 +1,11 @@
 /* Roya 3K · mapa (Leaflet): celdas de 3 km, comparación con GFS, parcelas y abanico de viento. */
 (function () {
   const COLOR = { 1: "#f29d4b", 2: "#d9622b", 3: "#a13a17" };
+  const RGBA = { 0: [255, 255, 255, 34], 1: [242, 157, 75, 255], 2: [217, 98, 43, 255], 3: [161, 58, 23, 255] };
   const NOMBRE = ["Sin alerta", "Bajo", "Medio", "Alto"];
   const R_TIERRA = 6371;
 
-  let capaCeldasGfs, render3km, renderGfs, divisor, posDivisor = 0.5, comparando = false;
+  let capaCeldasGfs, capaHover, divisor, posDivisor = 0.5, comparando = false;
   let mapa, capaCeldas, capaParcelas, capaFoco, capaSeleccion, capaReportes, capaUbicacion, grilla, dLat, dLon, alClicVacio, alClicParcela;
 
   function limitesCelda(i, j) {
@@ -59,10 +60,9 @@
     /* Dos paneles de celdas (3 km y GFS) para la comparación lado a lado: cada uno con su lienzo y su recorte. */
     mapa.createPane("celdasGfs").style.zIndex = 390;
     mapa.createPane("celdas3km").style.zIndex = 391;
-    renderGfs = L.canvas({ pane: "celdasGfs", padding: 0.5 });
-    render3km = L.canvas({ pane: "celdas3km", padding: 0.5 });
     capaCeldas = L.layerGroup().addTo(mapa);
     capaCeldasGfs = L.layerGroup().addTo(mapa);
+    capaHover = L.layerGroup().addTo(mapa);
     crearDivisor();
     mapa.on("move zoom zoomend resize viewreset", recortar);
     capaFoco = L.layerGroup().addTo(mapa);
@@ -96,30 +96,55 @@
       const c = celdaMasCercana(e.latlng.lat, e.latlng.lng);
       if (c) alClicVacio(e.latlng, c);
     });
+    /* Al pasar el cursor se marca la celda exacta de 3×3 km (la superficie se ve suavizada). */
+    let hover = null;
+    mapa.on("mousemove", (e) => {
+      const c = celdaMasCercana(e.latlng.lat, e.latlng.lng);
+      if (!c) { capaHover.clearLayers(); hover = null; return; }
+      if (!hover) { hover = L.rectangle(limitesCelda(c[0], c[1]), { color: "#ffffff", weight: 1.5, opacity: 0.9, fill: false, interactive: false }); capaHover.addLayer(hover); }
+      else hover.setBounds(limitesCelda(c[0], c[1]));
+    });
+    mapa.on("mouseout", () => { capaHover.clearLayers(); hover = null; });
 
     const leyenda = document.getElementById("leyenda");
-    leyenda.innerHTML = [1, 2, 3].map((n) => `<span class="item"><span class="muestra" style="background:${COLOR[n]}"></span>${NOMBRE[n]}</span>`).join("") +
-      `<span class="item"><span class="muestra" style="border:1.5px solid #fff;background:rgba(255,255,255,.15)"></span>Sin alerta</span>` +
-      `<span class="item" style="color:#5c6660">Celdas de 3×3 km, 2 800–3 900 m</span>`;
+    leyenda.innerHTML = `<b>Riesgo de roya</b><div class="escala">${[1, 2, 3].map((n) => `<span><i style="background:${COLOR[n]}"></i>${NOMBRE[n]}</span>`).join("")}</div>` +
+      `<small>Sin color: sin alerta · zona de 2 800 a 3 900 m</small>`;
+  }
+
+  /* Superficie suavizada: la matriz de niveles se dibuja como imagen pequeña (un píxel por celda),
+     se agranda con interpolación y un leve desenfoque, y se pone sobre el mapa. Fila 0 = sur. */
+  function imagenRiesgo(niveles) {
+    const H = niveles.length, W = niveles[0].length, k = 10;
+    const chica = document.createElement("canvas"); chica.width = W; chica.height = H;
+    const cc = chica.getContext("2d"), img = cc.createImageData(W, H);
+    niveles.forEach((fila, i) => fila.forEach((n, j) => {
+      if (n < 0) return;
+      const o = ((H - 1 - i) * W + j) * 4, c = RGBA[n];
+      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = c[3];
+    }));
+    cc.putImageData(img, 0, 0);
+    const grande = document.createElement("canvas"); grande.width = W * k; grande.height = H * k;
+    const g = grande.getContext("2d");
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+    g.filter = `blur(${k * 0.45}px)`;
+    g.drawImage(chica, 0, 0, W * k, H * k);
+    return grande.toDataURL();
+  }
+
+  function limitesGrilla() {
+    const n = grilla.lats.length - 1, m = grilla.lons.length - 1;
+    return [[grilla.lats[0] - dLat / 2, grilla.lons[0] - dLon / 2], [grilla.lats[n] + dLat / 2, grilla.lons[m] + dLon / 2]];
   }
 
   /* niveles: matriz [fila][col] con -1 fuera de la zona evaluada.
-     Con nivelesGfs, modo comparación: GFS a la izquierda del divisor y 3 km a la derecha. */
+     Con nivelesGfs, modo comparación: global a la izquierda del divisor y 3 km a la derecha. */
   function pintarCeldas(niveles, nivelesGfs) {
-    const llenar = (capa, matriz, renderer) => {
+    const poner = (capa, matriz, pane) => {
       capa.clearLayers();
-      if (!matriz) return;
-      matriz.forEach((fila, i) => fila.forEach((n, j) => {
-        if (n < 0) return;
-        const r = L.rectangle(limitesCelda(i, j), { renderer, ...(n === 0
-          ? { color: "#ffffff", weight: 0.4, opacity: 0.55, fillOpacity: 0.04, fillColor: "#ffffff" }
-          : { color: COLOR[n], weight: 0.4, opacity: 0.9, fillColor: COLOR[n], fillOpacity: 0.55 }) });
-        r.on("click", (e) => { L.DomEvent.stopPropagation(e); alClicVacio(e.latlng, [i, j]); });
-        capa.addLayer(r);
-      }));
+      if (matriz) capa.addLayer(L.imageOverlay(imagenRiesgo(matriz), limitesGrilla(), { pane, opacity: 0.78, interactive: false, className: "superficie" }));
     };
-    llenar(capaCeldas, niveles, render3km);
-    llenar(capaCeldasGfs, nivelesGfs, renderGfs);
+    poner(capaCeldas, niveles, "celdas3km");
+    poner(capaCeldasGfs, nivelesGfs, "celdasGfs");
     comparando = !!nivelesGfs;
     divisor.hidden = !comparando;
     recortar();

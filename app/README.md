@@ -40,7 +40,7 @@ Guía técnica del producto para el equipo: qué hace, con qué está hecho, có
 | Configuración | **PyYAML** | Umbrales por cultivo en `perfiles.yaml`, sin tocar código |
 | Mensajería | **Enlace `wa.me`** | Abre WhatsApp con el texto listo; sin API, sin clave, reproducible |
 
-- **Librerías del frontend copiadas en `web/vendor/`** (Leaflet, Chart.js), para que la demo funcione sin internet. Sin red, el mapa base satelital no carga: se muestran las celdas sobre un fondo neutro.
+- **Librerías del frontend copiadas en `web/vendor/`** (Leaflet, Chart.js y la fuente Inter), para que la demo funcione sin internet. Sin red, el mapa base satelital no carga: se muestran las celdas sobre un fondo neutro.
 - **Por qué FastAPI y no solo archivos estáticos:** al añadir una parcela nueva en el mapa hace falta la serie horaria de su celda. Mandar la grilla completa al navegador serían millones de valores; `/api/celda` la entrega bajo demanda.
 - **Descartado:** Streamlit (diseño y mapa limitados), React con Vite (obliga a tener Node o a subir archivos compilados), base de datos, login.
 
@@ -70,7 +70,7 @@ Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ mode
                     └──────────────────────────────┬──────────────────────────────────┘
                                                    │ fetch()
                     ┌──────────── navegador (web/) ▼──────────────────────────────────┐
-                    │ mapa Leaflet · tabla priorizada · detalle Chart.js · WhatsApp   │
+                    │ mapa Leaflet · parcelas priorizadas · Chart.js · WhatsApp        │
                     │ priorización (nivel × etapa × observación) y foco de viento      │
                     └─────────────────────────────────────────────────────────────────┘
 ```
@@ -100,7 +100,7 @@ app/
     ├── datos_ejemplo.js ← datos SINTÉTICOS con el formato del contrato (la interfaz avisa "DATOS DE EJEMPLO")
     ├── mapa.js          ← Leaflet: celdas, comparación con GFS, foco y abanico de viento
     ├── estilos.css      ← paleta y tipografía
-    └── vendor/          ← copias de Leaflet y Chart.js
+    └── vendor/          ← copias de Leaflet, Chart.js y la fuente Inter (OFL)
 ```
 
 ### Interfaz del modelo (`modelo.py`)
@@ -191,19 +191,22 @@ cebada_roya:
 
 ## 5. Interfaz (`web/`): una sola pantalla
 
-Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel lateral (derecha) con la tabla y el detalle. En celular, el mapa va arriba y el panel debajo.
+Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel lateral (derecha). En escritorio la página ocupa justo la pantalla (el panel se desplaza por dentro); en celular, el mapa va arriba y el panel debajo.
 
-1. **Barra:** emisión del GFS en hora de Lima, fuente (en vivo o caché), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Avisos SENAMHI (externo)" y "Validación y límites".
-2. **Tabla de parcelas (centro del producto):** parcela y altitud · etapa · riesgo 3 km · ventana crítica · según GFS · acciones. Ordenada por prioridad, con una línea encima del tipo *"Con GFS: 2 en alerta; a 3 km: 4 (2 que el GFS no veía)"*.
-3. **Detalle de parcela:** franja de riesgo por día (3 km y GFS; clic en un día lo muestra en el mapa), gráfico horario de RH (umbral y banda de ±8,5 %), T (franja favorable) y viento (franjas calmas); recomendación en una frase; verificación en campo de 3 clics; botón "Reportar roya en esta parcela".
 0. **Bienvenida** (primera visita y botón "Cómo funciona"): los 4 pasos GFS → modelo 3 km → riesgo → acción, y el dato clave del 36 %.
-1b. **Tarjeta "Qué hacer"** arriba del panel: roya en campo, parcelas viento abajo, a quién revisar primero y desde qué día, y cuántas están sin alerta. Cada nombre lleva a su parcela. La comparación con GFS queda debajo, en letra chica.
-4. **Mapa de celdas de 3 km** con interruptor 3 km / GFS / **Comparar** (lado a lado con un divisor que se arrastra: GFS a la izquierda, 3 km a la derecha) y selector de período (horizonte completo o un día concreto). Clic en cualquier punto → popup con "Ver pronóstico" (detalle del punto sin guardarlo), "Añadir parcela" y "Reportar roya". Botón "Mi ubicación" para ver el pronóstico donde uno está parado. Los reportes de roya se ven como rombos con su abanico de viento.
-5. **Modal "Validación y límites":** archivo y SHA-256 de los pesos, evidencia de la sección 4, límites (sin lluvia ni radiación; RMSE de RH ~8,5 % y de viento ~1,5 m/s; favorabilidad climática, no diagnóstico).
-6. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
+1. **Barra superior** (verde oscuro): marca, emisión del pronóstico en hora de Lima y fuente (en vivo, caché o caso histórico), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Caso real (mar 2024)", "Cómo funciona" y "Validación y límites" (este último incluye el enlace a los avisos de SENAMHI).
+2. **Mapa:** superficie de riesgo suavizada sobre la grilla de 3 km (al pasar el mouse se marca la celda real de 3 km). Una sola barra flotante arriba con la vista **Modelo 3 km / Global 27 km / Comparar** (lado a lado con un divisor que se arrastra) y la **línea de tiempo** (horizonte completo o un día; el botón ▶ recorre los días). Leyenda abajo a la derecha. Clic en cualquier punto → popup con "Ver pronóstico", "Añadir parcela" y "Reportar roya". Botón "Mi ubicación". Los reportes de roya se ven como rombos con su abanico de viento.
+3. **Indicadores** arriba del panel: parcelas a revisar, royas reportadas (21 días), día más crítico y % de la zona en alerta (frente al global).
+4. **Tarjeta "Qué hacer":** roya en campo, parcelas viento abajo, a quién revisar primero y desde qué día, y cuántas están sin alerta. Cada nombre lleva a su parcela. La comparación con el global queda debajo, en letra chica.
+5. **Parcelas como tarjetas**, ordenadas por prioridad: franja de color y etiqueta del nivel, cultivo · etapa · altitud, cuándo (inicio y horas seguidas), nivel según el global y mini-calendario de días.
+6. **Detalle:** cabecera con el nivel en grande y la etapa editable; recomendación en una frase; resumen del clima (humedad máx. y horas ≥ 90 %, temperatura mín.–máx., viento máx., racha favorable); riesgo por día (clic en un día lo muestra en el mapa); gráficos horarios plegados (RH con banda de ±8,5 %, T con franja favorable, viento con franjas calmas); verificación en campo de 3 clics; WhatsApp y "Reportar roya".
+7. **Modal "Validación y límites":** archivo y SHA-256 de los pesos, evidencia de la sección 4, límites (sin lluvia ni radiación; RMSE de RH ~8,5 % y de viento ~1,5 m/s; favorabilidad climática, no diagnóstico).
+8. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
+
+**Identidad visual:** verde oscuro de marca (`#123a26`) solo en la barra y los controles activos; el resto, superficies claras para que el mapa y el riesgo resalten. Riesgo con una rampa ordinal de un solo tono (`#f29d4b` bajo, `#d9622b` medio, `#a13a17` alto), siempre acompañada de la palabra. Tipografía Inter (licencia OFL, en `web/vendor/fuentes/`, funciona sin internet) e íconos SVG propios en línea.
 
 **Criterios de experiencia de uso:**
-- Primero lo que hay que hacer (tarjeta "Qué hacer"), después la evidencia (tabla, días, gráficos). Los gráficos horarios van plegados en "Ver el clima hora a hora".
+- Primero lo que hay que hacer (tarjeta "Qué hacer"), después la evidencia (tarjetas, días, gráficos). Los gráficos horarios van plegados en "Ver el clima hora a hora".
 - Palabras del técnico, no del modelador: "Global 27 km" en vez de "GFS", "Cuándo" en vez de "ventana crítica", sin índices de celda. Los términos llevan un botón **?** con la explicación en una frase.
 - Nada de ventanas emergentes del navegador: avisos dentro de la página (abajo, se cierran solos) y confirmación propia para quitar parcelas o reportes.
 - Pantalla de carga mientras se descarga el pronóstico; guía cuando no hay parcelas; en celular, cabecera compacta y el aviso superior en dos líneas (se despliega al tocarlo).
