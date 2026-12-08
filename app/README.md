@@ -89,6 +89,7 @@ app/
 ├── grilla.json          ← copia pequeña de la grilla y el DEM (17 KB) para correr sin data/
 ├── riesgo.py            ← rachas favorables, niveles, horas dudosas, franjas calmas
 ├── generar_ejemplo.py   ← genera web/datos_ejemplo.js (sintético) para diseñar sin modelo
+├── generar_demo.py      ← genera web/datos_demo.js: caso REAL de la data oficial (14–18 mar 2024) para la demo
 ├── perfiles.yaml        ← umbrales por cultivo
 ├── gfs_forecast.py      ← OFICIAL, no modificar
 ├── ejemplo_producto.py  ← ejemplo oficial de la plantilla (referencia)
@@ -195,7 +196,9 @@ Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel latera
 1. **Barra:** emisión del GFS en hora de Lima, fuente (en vivo o caché), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Avisos SENAMHI (externo)" y "Validación y límites".
 2. **Tabla de parcelas (centro del producto):** parcela y altitud · etapa · riesgo 3 km · ventana crítica · según GFS · acciones. Ordenada por prioridad, con una línea encima del tipo *"Con GFS: 2 en alerta; a 3 km: 4 (2 que el GFS no veía)"*.
 3. **Detalle de parcela:** franja de riesgo por día (3 km y GFS; clic en un día lo muestra en el mapa), gráfico horario de RH (umbral y banda de ±8,5 %), T (franja favorable) y viento (franjas calmas); recomendación en una frase; verificación en campo de 3 clics; botón "Reportar roya en esta parcela".
-4. **Mapa de celdas de 3 km** con interruptor 3 km / GFS y selector de período (horizonte completo o un día concreto). Clic en cualquier punto → popup con "Ver pronóstico" (detalle del punto sin guardarlo), "Añadir parcela" y "Reportar roya". Botón "Mi ubicación" para ver el pronóstico donde uno está parado. Los reportes de roya se ven como rombos con su abanico de viento.
+0. **Bienvenida** (primera visita y botón "Cómo funciona"): los 4 pasos GFS → modelo 3 km → riesgo → acción, y el dato clave del 36 %.
+1b. **Tarjeta "Qué hacer"** arriba del panel: roya en campo, parcelas viento abajo, a quién revisar primero y desde qué día, y cuántas están sin alerta. Cada nombre lleva a su parcela. La comparación con GFS queda debajo, en letra chica.
+4. **Mapa de celdas de 3 km** con interruptor 3 km / GFS / **Comparar** (lado a lado con un divisor que se arrastra: GFS a la izquierda, 3 km a la derecha) y selector de período (horizonte completo o un día concreto). Clic en cualquier punto → popup con "Ver pronóstico" (detalle del punto sin guardarlo), "Añadir parcela" y "Reportar roya". Botón "Mi ubicación" para ver el pronóstico donde uno está parado. Los reportes de roya se ven como rombos con su abanico de viento.
 5. **Modal "Validación y límites":** archivo y SHA-256 de los pesos, evidencia de la sección 4, límites (sin lluvia ni radiación; RMSE de RH ~8,5 % y de viento ~1,5 m/s; favorabilidad climática, no diagnóstico).
 6. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
 
@@ -213,6 +216,7 @@ python app/servidor.py            # o: uvicorn app.servidor:app --port 8000
 ```
 
 - Sin internet, o si Open-Meteo falla, usa `app/salidas/gfs_cache.npz` (si existe) y lo indica en la barra. Sin caché y sin internet, la interfaz cae a los datos de ejemplo con su aviso.
+- **Caso real para la demostración:** `http://localhost:8000/?caso=demo` (o el enlace "Caso real (mar 2024)" de la barra). 5 días de la data oficial: la capa de 3 km es la referencia WRF (con `python app/generar_demo.py --modelo`, la salida del modelo) y la de 27 km, el GFS de esos días. Lo que se agregue en ese modo se guarda aparte, en el navegador. Regenerarlo requiere `data/train.npz`.
 - **Ver solo el diseño, sin servidor:** abrir `app/web/index.html` en el navegador. Sin `/api/pronostico`, la interfaz usa `datos_ejemplo.js` y muestra el aviso "DATOS DE EJEMPLO". Para regenerarlo: `python app/generar_ejemplo.py`.
 - Para ver el pronóstico en consola (sin servidor): `python app/pronostico.py`. Para forzar una descarga nueva, borrar `app/salidas/gfs_cache.npz`.
 - No necesita la carpeta `data/`: la grilla viene en `grilla.json`. Los pesos se leen de `models/`.

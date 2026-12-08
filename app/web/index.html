@@ -31,7 +31,8 @@
           <option value="cebada">Cebada</option>
         </select>
       </label>
-      <a class="enlace" href="https://www.senamhi.gob.pe/" target="_blank" rel="noopener">Avisos SENAMHI <small>(externo)</small></a>
+      <a class="enlace" id="enlace-caso" href="?caso=demo">Caso real (mar 2024)</a>
+      <button class="enlace" id="abrir-bienvenida" type="button">Cómo funciona</button>
       <button class="enlace" id="abrir-validacion" type="button">Validación y límites</button>
     </div>
   </header>
@@ -47,6 +48,7 @@
         <div class="segmentado" role="group" aria-label="Fuente del mapa">
           <button type="button" class="activo" data-fuente="3km">Modelo 3 km</button>
           <button type="button" data-fuente="gfs">GFS 27 km</button>
+          <button type="button" data-fuente="comparar" title="GFS a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
         </div>
         <div class="leyenda" id="leyenda"></div>
       </div>
@@ -81,6 +83,22 @@
       <section class="tarjeta" id="detalle" hidden></section>
     </aside>
   </main>
+
+  <dialog id="dlg-bienvenida" class="dialogo bienvenida">
+    <form method="dialog" class="dialogo-cab"><h2>Roya 3K</h2><button aria-label="Cerrar">✕</button></form>
+    <p class="lema">Alerta de roya amarilla para trigo y cebada en Áncash, con el clima a 3 km de detalle. Para técnicos agrarios y cooperativas.</p>
+    <ol class="flujo">
+      <li><b>Pronóstico global</b><span>GFS, 4 veces al día. Celdas de 27 km: no distingue un valle de la ladera de al lado.</span></li>
+      <li><b>Nuestro modelo de IA</b><span>Lo lleva a 3 km con el relieve de la Cordillera Blanca: humedad, temperatura y viento, hora a hora.</span></li>
+      <li><b>Riesgo por parcela y día</b><span>Cuenta las horas seguidas de humedad muy alta y clima fresco, que favorecen a la roya.</span></li>
+      <li><b>Acción en campo</b><span>Qué parcela revisar primero, aviso por WhatsApp y reportes de roya que alertan a las parcelas viento abajo.</span></li>
+    </ol>
+    <div class="dato-clave"><b>36 %</b><span>de los días, el pronóstico global lleva a una decisión distinta que el clima a 3 km.<small>Referencia WRF de la data oficial, feb–jun 2024, zona de cereales (2 800–3 900 m). Detalle en "Validación y límites".</small></span></div>
+    <form method="dialog" class="acciones">
+      <button class="boton" value="empezar">Empezar</button>
+      <a class="boton secundario" id="bienvenida-caso" href="?caso=demo">Ver un caso real (marzo 2024)</a>
+    </form>
+  </dialog>
 
   <dialog id="dlg-validacion" class="dialogo">
     <form method="dialog" class="dialogo-cab"><h2>Validación y límites</h2><button aria-label="Cerrar">✕</button></form>

@@ -22,7 +22,7 @@
   const CLAVE = "roya3k:";
 
   const estado = {
-    datos: null, servidor: false, perfil: PERFIL_DEFECTO, horizonte: 72, cultivo: "todos", fuente: "3km",
+    datos: null, modo: "vivo", servidor: false, perfil: PERFIL_DEFECTO, horizonte: 72, cultivo: "todos", fuente: "3km",
     dia: null,            // null = el mapa muestra el horizonte; número = un día concreto
     seleccion: null, temporal: null,   // temporal: punto del mapa inspeccionado (no se guarda)
     compartido: { parcelas: [], reportes: [], etapas: {}, obs: {} },
@@ -30,8 +30,9 @@
   };
 
   /* ---------- utilidades ---------- */
-  function guardado(k, def) { try { return JSON.parse(localStorage.getItem(CLAVE + k)) ?? def; } catch { return def; } }
-  function guardar(k, v) { localStorage.setItem(CLAVE + k, JSON.stringify(v)); }
+  /* Cada modo (pronóstico de hoy sin servidor, ejemplo, caso histórico) guarda lo suyo por separado. */
+  function guardado(k, def) { try { return JSON.parse(localStorage.getItem(CLAVE + estado.modo + ":" + k)) ?? def; } catch { return def; } }
+  function guardar(k, v) { localStorage.setItem(CLAVE + estado.modo + ":" + k, JSON.stringify(v)); }
   function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
   function fechaUTC(s) { return new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10))); }
   const fmtDiaHora = new Intl.DateTimeFormat("es-PE", { timeZone: "America/Lima", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
@@ -162,6 +163,7 @@
       }
       const foco = { id: r.id, lat: r.lat, lon: r.lon, nombre: nombreReporte(r), reporte: r };
       let afectadas = 0;
+      const objetivos = [];
       parcelas.forEach((p) => {
         if (p.id === r.parcela) return;
         const { km, rumbo } = Mapa.distanciaYRumbo(r.lat, r.lon, p.lat, p.lon);
@@ -169,10 +171,11 @@
         const h = cunas.filter((c) => Math.abs(((rumbo - c.rumbo + 540) % 360) - 180) <= cfg.abanico_grados).length;
         if (h > 0) {
           afectadas++;
+          objetivos.push({ lat: p.lat, lon: p.lon, horas: h });
           if (!horasPorParcela[p.id] || h > horasPorParcela[p.id].horas) horasPorParcela[p.id] = { horas: h, desde: foco.nombre };
         }
       });
-      fuentes.push({ foco, cunas, afectadas });
+      fuentes.push({ foco, cunas, afectadas, objetivos });
     });
     return { fuentes, horasPorParcela };
   }
@@ -243,12 +246,19 @@
   /* ---------- render: barra, días, resumen y tabla ---------- */
   function renderBarra() {
     const d = estado.datos;
-    const fuente = d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : "Open-Meteo en vivo";
+    const fuente = estado.modo === "demo" ? "caso histórico (data oficial)" : d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : "Open-Meteo en vivo";
     document.getElementById("emision").innerHTML = `Pronóstico GFS desde <b>${fmtCompleto.format(fechaUTC(d.emision_utc))}</b> · fuente: ${fuente}`;
+    const enlace = document.getElementById("enlace-caso");
+    if (estado.modo === "demo") { enlace.textContent = "Volver al pronóstico de hoy"; enlace.href = location.pathname; }
+    document.getElementById("bienvenida-caso").hidden = estado.modo === "demo";
     const aviso = document.getElementById("aviso-ejemplo");
     const provisional = !d.ejemplo && d.modelo && d.modelo.provisional;
-    aviso.hidden = !(d.ejemplo || provisional);
-    if (provisional) aviso.innerHTML = "<strong>MODELO PROVISIONAL.</strong> El clima es el GFS real de hoy, pero la capa de 3 km todavía no usa el modelo de Kaggle: es el GFS interpolado con corrección de temperatura por altura. Por eso casi no difiere del GFS.";
+    aviso.hidden = !(d.ejemplo || provisional || estado.modo === "demo");
+    if (estado.modo === "demo") {
+      aviso.classList.add("historico");
+      aviso.innerHTML = `<strong>${esc(d.caso.titulo).toUpperCase()}.</strong> Clima real de la data oficial: la capa de 3 km es la ${esc(d.caso.capa_3km)} y la de 27 km, el GFS de esos días. ` +
+        `Las parcelas son de demostración. <a href="${location.pathname}">Volver al pronóstico de hoy</a>`;
+    } else if (provisional) aviso.innerHTML = "<strong>MODELO PROVISIONAL.</strong> El clima es el GFS real de hoy, pero la capa de 3 km todavía no usa el modelo de Kaggle: es el GFS interpolado con corrección de temperatura por altura. Por eso casi no difiere del GFS.";
     const sel = document.getElementById("horizonte");
     sel.innerHTML = d.horizontes.map((h) => `<option value="${h}" ${h === estado.horizonte ? "selected" : ""}>${h === 120 ? "5 días" : h + " h"}</option>`).join("");
   }
@@ -267,6 +277,36 @@
     }));
   }
 
+  /* Primer día con riesgo medio o alto dentro del horizonte elegido. */
+  function primerDiaCritico(p) {
+    const k = (p.por_dia || []).findIndex((d, i) => d.nivel_3km >= 2 && estado.datos.dias[i] && estado.datos.dias[i].inicio < estado.horizonte);
+    return k < 0 ? null : k;
+  }
+
+  function botonParcela(p, extra = "") {
+    return `<button type="button" class="vinculo" data-ir="${esc(p.id)}">${esc(nombreCorto(p.nombre))}</button>${extra}`;
+  }
+
+  function renderQueHacer(lista) {
+    const activas = lista.filter((p) => p.etapa !== "llenado_madurez");
+    const conRoya = activas.filter((p) => p.conRoya);
+    const viento = activas.filter((p) => !p.conRoya && p.horasFoco);
+    const revisar = activas.filter((p) => !p.conRoya && !p.horasFoco && p.nivel >= 2);
+    const madurez = lista.filter((p) => p.etapa === "llenado_madurez" && (p.nivel >= 2 || p.horasFoco));
+    const tranquilas = lista.length - conRoya.length - viento.length - revisar.length - madurez.length;
+    const lineas = [];
+    if (conRoya.length) lineas.push(`<li class="roya"><span><b>Roya en campo:</b> ${conRoya.map((p) => botonParcela(p)).join(", ")}. Coordinar el manejo con el técnico.</span></li>`);
+    if (viento.length) lineas.push(`<li class="revisar"><span><b>Avisar ya, viento abajo de la roya:</b> ${viento.map((p) => botonParcela(p, ` (${p.horasFoco} h desde ${esc(p.focoDesde)})`)).join(", ")}.</span></li>`);
+    if (revisar.length) lineas.push(`<li class="revisar"><span><b>Revisar primero:</b> ${revisar.map((p) => {
+      const k = primerDiaCritico(p);
+      return botonParcela(p, k !== null ? ` (desde el ${fmtSemanaLarga.format(fechaDia(k))})` : "");
+    }).join(", ")}.</span></li>`);
+    if (madurez.length) lineas.push(`<li><span><b>Clima favorable, pero ya en madurez:</b> ${madurez.map((p) => botonParcela(p)).join(", ")}. No conviene aplicar.</span></li>`);
+    if (tranquilas > 0) lineas.push(`<li class="calma"><span><b>Sin alerta:</b> ${tranquilas} parcela${tranquilas > 1 ? "s" : ""}. Vigilancia de rutina.</span></li>`);
+    if (!lista.length) lineas.push(`<li><span>No hay parcelas. Toque su chacra en el mapa o use el botón de ubicación para añadirla.</span></li>`);
+    return `<div class="que-hacer"><h3>Qué hacer en las próximas ${textoHorizonte()}</h3><ul>${lineas.join("")}</ul></div>`;
+  }
+
   function renderResumen(lista) {
     const alerta3 = lista.filter((p) => p.nivel >= 2), alertaG = lista.filter((p) => p.nivelGfs >= 2);
     const nuevas = lista.filter((p) => p.nivel >= 2 && p.nivelGfs < 2).length;
@@ -274,12 +314,13 @@
     const zona = (m) => { let a = 0, t = 0; m.forEach((f) => f.forEach((n) => { if (n >= 0) { t++; if (n >= 2) a++; } })); return Math.round(100 * a / Math.max(t, 1)); };
     const c = estado.datos.celdas, k = String(estado.horizonte);
     const nRep = estado.compartido.reportes.length;
-    document.getElementById("resumen").innerHTML =
-      `<b>Próximas ${textoHorizonte()}.</b> Con GFS (27 km) entrarían en alerta <b>${alertaG.length} de ${lista.length}</b> parcelas; ` +
+    document.getElementById("resumen").innerHTML = renderQueHacer(lista) + `<div class="comparacion-gfs">` +
+      `Con el pronóstico global (GFS, 27 km) entrarían en alerta <b>${alertaG.length} de ${lista.length}</b> parcelas; ` +
       `a 3 km, <b>${alerta3.length}</b>` +
       (nuevas || evitadas ? ` (${[nuevas ? `${nuevas} que el GFS no veía` : "", evitadas ? `${evitadas} falsa${evitadas > 1 ? "s" : ""} alarma${evitadas > 1 ? "s" : ""} evitada${evitadas > 1 ? "s" : ""}` : ""].filter(Boolean).join(" y ")})` : "") +
       `.<br><span class="ayuda">En toda la zona evaluada: ${zona(c.nivel_3km[k])} % de celdas en alerta a 3 km frente a ${zona(c.nivel_gfs[k])} % con GFS.` +
-      (nRep ? ` Roya reportada en campo: <b>${nRep}</b> punto${nRep > 1 ? "s" : ""} (últimas 3 semanas).` : "") + `</span>`;
+      (nRep ? ` Roya reportada en campo: <b>${nRep}</b> punto${nRep > 1 ? "s" : ""} (últimas 3 semanas).` : "") + `</span></div>`;
+    document.querySelectorAll("#resumen [data-ir]").forEach((b) => b.addEventListener("click", () => seleccionar(b.dataset.ir, true)));
   }
 
   function miniDias(p) {
@@ -582,7 +623,8 @@
     const m = estado.datos.modelo;
     document.getElementById("validacion-cuerpo").innerHTML = `
       <h3>Modelo en uso</h3>
-      ${m && !m.provisional ? `<p>Pesos: <code>${esc(m.archivo)}</code><br>SHA-256: <code style="font-size:11px">${esc(m.sha256)}</code></p>`
+      ${m && m.referencia_wrf ? `<p><b>Caso histórico.</b> ${esc(m.descripcion)}</p>`
+          : m && !m.provisional ? `<p>Pesos: <code>${esc(m.archivo)}</code><br>SHA-256: <code style="font-size:11px">${esc(m.sha256)}</code></p>`
           : m ? `<p><b>Modelo provisional.</b> ${esc(m.descripcion)}</p>`
           : `<p><b>Sin modelo conectado.</b> Esta pantalla usa datos sintéticos de ejemplo.</p>`}
       <h3>¿El GFS cambia la decisión? (data oficial, feb–jun 2024)</h3>
@@ -602,6 +644,7 @@
         <li>Umbrales tomados de rangos publicados para la roya amarilla; deben confirmarse con INIA.</li>
         <li>Entrenado con la data oficial de feb–jun 2024 (Cordillera Blanca); otros meses son extrapolación.</li>
         <li>Cada parcela recibe el pronóstico de su celda de 3×3 km.</li>
+        <li>Para avisos oficiales de heladas, lluvias y friaje: <a href="https://www.senamhi.gob.pe/" target="_blank" rel="noopener">SENAMHI</a> (externo).</li>
         <li>Los reportes de roya no se verifican: los carga el equipo técnico y dejan de contar a las 3 semanas.</li>
       </ul>`;
   }
@@ -735,10 +778,11 @@
     renderTabla(lista);
     renderDetalle(lista);
     const c = estado.datos.celdas;
-    const matriz = estado.dia !== null && c.dia_3km
-      ? c[estado.fuente === "gfs" ? "dia_gfs" : "dia_3km"][estado.dia]
-      : c[estado.fuente === "gfs" ? "nivel_gfs" : "nivel_3km"][String(estado.horizonte)];
-    Mapa.pintarCeldas(matriz);
+    const porDia = estado.dia !== null && c.dia_3km;
+    const m3 = porDia ? c.dia_3km[estado.dia] : c.nivel_3km[String(estado.horizonte)];
+    const mg = porDia ? c.dia_gfs[estado.dia] : c.nivel_gfs[String(estado.horizonte)];
+    if (estado.fuente === "comparar") Mapa.pintarCeldas(m3, mg);
+    else Mapa.pintarCeldas(estado.fuente === "gfs" ? mg : m3);
     Mapa.pintarParcelas(lista.map((p) => ({ ...p, nivel: nivelEnMapa(p) })), estado.temporal ? null : estado.seleccion, null);
     Mapa.pintarReportes(estado.compartido.reportes, alClicReporte);
     const { fuentes } = calcularFocos();
@@ -757,7 +801,16 @@
     ec.textContent = estado.servidor ? "Parcelas y reportes compartidos con el equipo." : "Sin servidor: lo que agregue se guarda solo en este navegador.";
   }
 
+  function cargarScript(src) {
+    return new Promise((ok, mal) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+  }
+
   async function cargar() {
+    if (new URLSearchParams(location.search).get("caso") === "demo") {
+      estado.modo = "demo";
+      try { await cargarScript("datos_demo.js"); return window.DATOS_DEMO; } catch { /* sigue con el pronóstico */ }
+      estado.modo = "vivo";
+    }
     try {
       const r = await fetch("/api/pronostico", { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
@@ -781,7 +834,8 @@
   async function iniciar() {
     estado.datos = await cargar();
     if (!estado.datos) { document.body.innerHTML = "<p style='padding:20px'>No hay pronóstico disponible.</p>"; return; }
-    estado.servidor = !estado.datos.ejemplo;
+    if (estado.modo !== "demo" && estado.datos.ejemplo) estado.modo = "ejemplo";
+    estado.servidor = estado.modo === "vivo";
     if (estado.datos.perfil_cfg) estado.perfil = { ...PERFIL_DEFECTO, ...estado.datos.perfil_cfg };
     if (!estado.datos.horizontes.includes(estado.horizonte)) estado.horizonte = estado.datos.horizontes[0];
     estado.datos.dias = estado.datos.dias || [];
@@ -793,6 +847,10 @@
     document.getElementById("horizonte").addEventListener("change", (e) => { estado.horizonte = +e.target.value; render(); });
     document.getElementById("filtro-cultivo").addEventListener("change", (e) => { estado.cultivo = e.target.value; render(); });
     document.getElementById("abrir-validacion").addEventListener("click", () => document.getElementById("dlg-validacion").showModal());
+    const bienvenida = document.getElementById("dlg-bienvenida");
+    document.getElementById("abrir-bienvenida").addEventListener("click", () => bienvenida.showModal());
+    bienvenida.addEventListener("close", () => localStorage.setItem(CLAVE + "bienvenida", "1"));
+    if (!localStorage.getItem(CLAVE + "bienvenida") && estado.modo !== "demo") bienvenida.showModal();
     document.querySelectorAll(".mapa-controles .segmentado button").forEach((b) => b.addEventListener("click", () => {
       document.querySelectorAll(".mapa-controles .segmentado button").forEach((x) => x.classList.toggle("activo", x === b));
       estado.fuente = b.dataset.fuente;
