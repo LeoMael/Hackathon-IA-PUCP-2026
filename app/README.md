@@ -1,0 +1,197 @@
+# app/ · Producto AlpaCoin: alerta de roya en trigo y cebada a 3 km
+
+Guía técnica del producto para el equipo: qué hace, con qué está hecho, cómo se organiza el código y cómo correrlo.
+
+> **Qué hace:** a partir del GFS actual (Open-Meteo), nuestro modelo de downscaling genera mapas horarios de 3 km de humedad, temperatura y viento. La app los convierte en **qué parcelas de trigo y cebada tendrán clima favorable para la roya esta semana**, en qué orden revisarlas, hacia dónde puede moverse la enfermedad con el viento desde un foco reportado, y un aviso de WhatsApp para el productor.
+
+---
+
+## 1. Reglas del reto que condicionan el diseño
+
+| Regla (Bases / Guía) | Consecuencia en el código |
+|---|---|
+| El núcleo debe ser **el mismo modelo y los mismos pesos** de la submission final de Kaggle | `modelo.py` carga los pesos de `models/`; no hay modelo de relleno en la versión entregada |
+| Entrada = **GFS de Open-Meteo** vía `gfs_forecast.py` | No modificar `gfs_forecast.py`; solo se llama desde `pronostico.py` |
+| `gfs_forecast.py` **nunca** sirve para entrenar ni para Kaggle | El GFS en vivo solo entra en inferencia |
+| Funciona **de punta a punta con el GFS actual**; caché como respaldo | `pronostico.py` guarda la caché; la app funciona sin internet usando el último pronóstico |
+| ~221 llamadas por descarga de la grilla (límite gratis: 5 000/h) | Se descarga cada 1–6 h, **nunca por consulta de usuario** |
+| Sin claves de API en el código | Variables de entorno; la app funciona completa **sin ninguna clave** |
+| README permite instalar y correr en pocos pasos | 2 comandos (sección 6) |
+| Horas en UTC en la data | Todo se guarda en UTC y se **muestra en hora de Lima (UTC−5)** |
+
+**¿El producto va solo en `app/`?** El **código del producto** sí va en `app/`. Pero el entregable usa otras tres partes del repo:
+- `models/`: los **pesos** que carga la app. Son los mismos de Kaggle y se cargan, no se copian.
+- `requirements.txt` en la raíz: las dependencias de la app se agregan ahí, **con versiones fijas**.
+- `README.md` de la raíz: debe explicar el producto, cómo instalarlo y correrlo, el enlace al video y los integrantes. Puede enlazar a este archivo para el detalle técnico.
+
+`data/` no se sube a GitHub, así que **la app no debe necesitar `train.npz`**. Si el modelo necesita algo derivado del entrenamiento (climatologías, normalización), eso se guarda como artefacto en `models/`.
+
+---
+
+## 2. Stack
+
+| Pieza | Elección | Por qué |
+|---|---|---|
+| Lenguaje | **Python 3.11+** | El modelo ya está en Python (numpy, scipy, torch): un solo lenguaje, sin API intermedia |
+| Interfaz | **Streamlit** | Dashboard de una pantalla en horas; se ve en celular; se despliega gratis |
+| Gráficos y mapa | **Plotly** | Gráfico horario con bandas de incertidumbre y mapa de celdas, interactivos |
+| Datos | **numpy + pandas** | Mapas en `.npz`; tablas de parcelas en `.csv` |
+| Configuración | **PyYAML** | Umbrales por cultivo en `perfiles.yaml`, sin tocar código |
+| Mensajería | **Enlace `wa.me`** | Abre WhatsApp con el texto listo; sin API, sin clave, reproducible |
+
+Descartado para el hackathon: frontend aparte (React) + API (FastAPI), base de datos, login. Duplican el trabajo sin sumar puntos de la rúbrica.
+
+---
+
+## 3. Arquitectura
+
+```
+                    ┌──────────────────────── pronostico.py (job, cada 1–6 h) ─────────────────────────┐
+Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ modelo.predecir() ──▶ mapas 3 km (RH,T,U,V) │
+(17×13, horario)   │                     │                                              │                │
+                    │                     └──▶ GFS interpolado a 70×35 (misma regla) ────┤                │
+                    │                                                                    ▼                │
+                    │                         riesgo.py (perfil de perfiles.yaml) ──▶ nivel por celda    │
+                    │                                                                    │                │
+                    │                         salidas/pronostico_latest.npz + .json ◀────┘                │
+                    └──────────────────────────────────────────────────────────────────────────────────┘
+                                                         │
+                    ┌──────────────── app.py (Streamlit, solo lee) ──────────────────┐
+                    │ parcelas.csv ──▶ priorizacion.py (nivel × etapa × observación)  │
+                    │ registros.csv ◀── verificación en campo (3 clics)               │
+                    │ mensajes.py ──▶ aviso WhatsApp (castellano / quechua)           │
+                    └─────────────────────────────────────────────────────────────────┘
+```
+
+**Por qué dos procesos:** el cálculo pesado (descarga + modelo) corre una vez por ciclo del GFS. La interfaz solo lee el resultado, así que carga al instante, no gasta cuota de Open-Meteo y sigue funcionando si Open-Meteo falla en plena demo. Si `pronostico_latest` no existe o tiene más de 6 h, `app.py` llama a `pronostico.py` una vez.
+
+### Archivos
+
+```
+app/
+├── README.md            ← este archivo
+├── app.py               ← Streamlit: barra, tabla, detalle, mapa, modal, WhatsApp
+├── pronostico.py        ← job: GFS → modelo → riesgo (3 km y GFS) → salidas/
+├── modelo.py            ← carga models/ y expone predecir()
+├── riesgo.py            ← rachas favorables, niveles, horas dudosas, viento calmo, foco → viento abajo
+├── priorizacion.py      ← nivel × etapa × observación → orden y recomendación
+├── mensajes.py          ← plantillas de aviso
+├── perfiles.yaml        ← umbrales por cultivo
+├── parcelas.csv         ← parcelas demo (id, nombre, lat, lon, altitud, cultivo, etapa)
+├── registros.csv        ← verificaciones de campo (se crea al usar; no versionar)
+├── gfs_forecast.py      ← OFICIAL, no modificar
+├── gfs_cache.npz        ← respaldo del GFS, versionado para la demo y los evaluadores
+├── ejemplo_producto.py  ← ejemplo oficial de la plantilla (referencia)
+└── salidas/             ← pronostico_latest.npz/.json (generado; no versionar)
+```
+
+### Interfaz del modelo (`modelo.py`)
+
+```python
+def predecir(X: np.ndarray, times: np.ndarray) -> np.ndarray:
+    """
+    X     : (N, 17, 13, 4) GFS horario consecutivo, unidades físicas (RH %, T K, U m/s, V m/s), fila 0 = norte
+            (tal como lo devuelve get_gfs_forecast).
+    times : (N,) 'YYYYMMDDHH' en UTC.
+    return: (N, 70, 35, 4) mapas a 3 km, mismas unidades, FILA 0 = SUR (como el WRF de Kaggle).
+    """
+```
+
+Recibe la **secuencia completa** (no ventanas sueltas), porque el modelo final puede usar la evolución temporal. Si el modelo usa ventanas `[t-2, t-1, t]`, las arma internamente con `make_windows`. `riesgo.py` y la interfaz no saben qué modelo hay detrás: cambiar de modelo solo toca este archivo.
+
+⚠️ **Pendiente (bloqueante):** hoy no hay pesos en `models/` y E250 no corre sobre un GFS cualquiera. Hasta resolverlo, `modelo.py` no debe traer un modelo de relleno en la versión entregada.
+
+### Contrato `salidas/pronostico_latest.json`
+
+```json
+{
+  "emision_utc": "2026120806", "fuente": "open-meteo | cache", "perfil": "trigo_roya",
+  "modelo": {"archivo": "models/<pesos>", "sha256": "<huella>"},
+  "horas_utc": ["2026120806", "..."],
+  "celdas": {"nivel_3km": [[0, 1, ...]], "nivel_gfs": [[0, 2, ...]]},
+  "parcelas": [{
+    "id": "p1", "nombre": "...", "lat": -9.30, "lon": -77.70, "altitud": 3450, "celda": [40, 12],
+    "cultivo": "trigo", "etapa": "macollamiento",
+    "nivel_3km": "medio", "nivel_gfs": "bajo", "revisar_campo": false,
+    "ventana": {"inicio_utc": "2026120902", "fin_utc": "2026120912", "horas": 10},
+    "franjas_calmas_utc": [["2026120911", "2026120914"]],
+    "serie": {"rh": [], "t_c": [], "u_ms": [], "v_ms": []}
+  }]
+}
+```
+Los niveles van de 0 a 3 (sin alerta, bajo, medio, alto). La interfaz convierte UTC a hora de Lima.
+
+---
+
+## 4. Motor de riesgo (`riesgo.py` + `perfiles.yaml`)
+
+Usa las **4 salidas del modelo**:
+- **RH y T:** la roya amarilla, principal enfermedad del trigo en la sierra según INIA, se favorece con **clima fresco y húmedo**.
+- **U y V (dirección y velocidad):** el viento mueve las esporas. Desde un foco reportado por el técnico, la app marca las parcelas **viento abajo**.
+
+```yaml
+# Valores PROVISIONALES: confirmar contra la referencia agronómica (INIA) antes de entregar,
+# y fijarlos antes de mirar la demo (no ajustarlos para que "se vea bien").
+trigo_roya:
+  rh_min: 90            # proxy de hoja mojada / rocío
+  t_rango_c: [5, 15]    # clima fresco
+  niveles_horas: {bajo: 4, medio: 6, alto: 10}
+  etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
+  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48}
+cebada_roya:
+  rh_min: 90
+  t_rango_c: [5, 15]
+  niveles_horas: {bajo: 4, medio: 6, alto: 10}
+  etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
+  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48}
+```
+
+- **Nivel por celda:** la racha más larga de horas que cumplen RH y T dentro del horizonte, comparada con `niveles_horas`.
+- **Horas dudosas:** RH entre `rh_min − 8.5` y `rh_min` (8,5 % es el RMSE de RH del modelo). Si contarlas sube el nivel, se muestra el nivel más bajo con la etiqueta "revisar campo". **Nunca hay órdenes de sí/no.**
+- **Comparación con GFS:** la **misma función** sobre el GFS interpolado a 70×35. Así la app muestra cuántas parcelas cambian de nivel.
+- **Viento abajo desde un foco:** solo cuenta horas con velocidad ≥ 3 m/s, el doble del RMSE de viento (~1,5 m/s). Con menos viento, la dirección no es confiable. En la zona, el WRF supera 3 m/s en ~42 % de las horas.
+- **Franjas calmas:** horas de menos viento, como ventana sugerida si el productor decide aplicar.
+
+**Evidencia en `train.npz`** (feb–jun 2024, 2 800–3 900 m, RH ≥ 90 % y 5–15 °C, día ≥ 6 h): WRF 28,4 % de celda-días con riesgo, GFS 20,3 %. **La decisión cambia en 36 % de los casos, en ambos sentidos**: el GFS omite el 22,1 % y da falsa alarma en el 13,9 %.
+
+---
+
+## 5. Interfaz (`app.py`): una sola pantalla
+
+1. **Barra:** emisión del GFS en hora de Lima, fuente (en vivo o caché), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Avisos SENAMHI (externo)" y "Validación y límites".
+2. **Tabla de parcelas (centro del producto):** parcela y altitud · etapa · riesgo 3 km · ventana crítica · según GFS · acciones. Ordenada por prioridad, con una línea encima del tipo *"Con GFS: 2 en alerta; a 3 km: 4 (2 que el GFS no veía)"*.
+3. **Detalle de parcela:** gráfico horario de RH (umbral y banda de ±8,5 %), T (franja favorable) y viento (franjas calmas); recomendación en una frase; verificación en campo de 3 clics que se guarda en `registros.csv`.
+4. **Mapa de celdas de 3 km** con interruptor "Comparar con GFS" y modo "Foco": clic en una parcela con roya → resalta las celdas viento abajo.
+5. **Modal "Validación y límites":** archivo y SHA-256 de los pesos, evidencia de la sección 4, límites (sin lluvia ni radiación; RMSE de RH ~8,5 % y de viento ~1,5 m/s; favorabilidad climática, no diagnóstico).
+6. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
+
+Fuera del alcance: órdenes de sí/no, lluvia o radiación presentadas como salida del modelo, marcas o dosis de productos, diagnóstico por foto, login.
+
+---
+
+## 6. Cómo correrlo
+
+```bash
+# desde la raíz del repo
+pip install -r requirements.txt
+streamlit run app/app.py
+```
+
+- Sin internet, o si Open-Meteo falla, usa `app/gfs_cache.npz` y lo indica en la barra.
+- Para forzar un pronóstico nuevo: `python app/pronostico.py --refrescar`.
+- No necesita `data/train.npz`. Los pesos se leen de `models/`.
+
+## 7. Despliegue
+
+1. **Local** (obligatorio y suficiente según las Bases): sección 6.
+2. **Hugging Face Spaces, CPU gratis** (opcional, si sobra tiempo): soporta Streamlit y aguanta torch.
+3. Streamlit Community Cloud: solo si el modelo es liviano (~1 GB de RAM).
+
+Si se despliega, mantenerlo en línea es responsabilidad del equipo y no hay extensiones de plazo. La demo debe poder hacerse en local con la caché.
+
+## 8. Convenciones
+
+- GFS 17×13: fila 0 = norte. WRF y DEM 70×35: fila 0 = sur. `modelo.predecir` devuelve fila 0 = sur.
+- Variables siempre en el orden RH, T, U, V. Se guarda en K y m/s, se muestra en °C y km/h.
+- Tiempos guardados en UTC (`YYYYMMDDHH`), mostrados en hora de Lima.
+- No versionar: `app/salidas/`, `app/registros.csv`, `.env`.
