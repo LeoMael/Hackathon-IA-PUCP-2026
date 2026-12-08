@@ -1,0 +1,14 @@
+{
+  "name": "Roya 3K · alerta de roya amarilla",
+  "short_name": "Roya 3K",
+  "description": "Qué chacras de trigo y cebada revisar esta semana en Áncash, con el clima a 3 km.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef2ec",
+  "theme_color": "#123a26",
+  "icons": [
+    { "src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

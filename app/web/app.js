@@ -313,7 +313,7 @@
   /* ---------- render: barra, días, resumen y tabla ---------- */
   function renderBarra() {
     const d = estado.datos;
-    const fuente = estado.modo === "demo" ? "caso histórico (data oficial)" : d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : "Open-Meteo en vivo";
+    const fuente = estado.modo === "demo" ? "caso histórico (data oficial)" : estado.guardado ? "guardado en el teléfono (sin conexión)" : d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : "Open-Meteo en vivo";
     document.getElementById("emision").innerHTML = `Pronóstico desde <b>${fmtCompleto.format(fechaUTC(d.emision_utc))}</b> · fuente: ${fuente}`;
     const enlace = document.getElementById("enlace-caso");
     if (estado.modo === "demo") { enlace.textContent = "Volver al pronóstico de hoy"; enlace.href = location.pathname; }
@@ -986,6 +986,7 @@
     try {
       const r = await fetch("/api/pronostico", { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
+      estado.guardado = r.headers.get("X-Roya-Guardado") === "1";
       return await r.json();
     } catch {
       return window.DATOS_EJEMPLO;
@@ -1037,6 +1038,14 @@
     setTimeout(() => cargando.remove(), 400);
     // en celular el aviso de arriba se muestra en dos líneas; tocarlo lo despliega
     document.getElementById("aviso-ejemplo").addEventListener("click", (e) => { if (e.target.tagName !== "A") e.currentTarget.classList.toggle("abierto"); });
+    if (estado.guardado) aviso("Sin conexión: se muestra el último pronóstico guardado. Lo que agregue no se guardará hasta tener señal.", "info");
+    registrarSinConexion();
+  }
+
+  /* Con servidor, la app queda guardada en el teléfono: sin señal se abre con el último pronóstico. */
+  function registrarSinConexion() {
+    if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http")) return;
+    navigator.serviceWorker.register("sw.js").catch(() => { /* sin modo sin conexión */ });
   }
 
   iniciar();

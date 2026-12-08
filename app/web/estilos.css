@@ -108,7 +108,7 @@ button, select, input { font: inherit; }
 .leyenda .escala i { width: 22px; height: 10px; border-radius: 3px; }
 .leyenda small { display: block; color: var(--texto-2); margin-top: 5px; font-size: 11px; }
 .foco-info { position: absolute; bottom: 24px; left: 12px; z-index: 500; background: var(--superficie); box-shadow: var(--sombra-flotante); border-radius: 10px; padding: 10px 12px; font-size: 13px; max-width: 340px; border-left: 4px solid var(--roya); }
-.leaflet-image-layer.superficie { mix-blend-mode: normal; }
+.leaflet-image-layer.celdas { image-rendering: pixelated; }
 
 /* ---------- tarjetas e indicadores ---------- */
 .tarjeta { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px; box-shadow: var(--sombra); }

@@ -96,7 +96,7 @@
       const c = celdaMasCercana(e.latlng.lat, e.latlng.lng);
       if (c) alClicVacio(e.latlng, c);
     });
-    /* Al pasar el cursor se marca la celda exacta de 3×3 km (la superficie se ve suavizada). */
+    /* Al pasar el cursor se marca la celda de 3×3 km bajo el puntero. */
     let hover = null;
     mapa.on("mousemove", (e) => {
       const c = celdaMasCercana(e.latlng.lat, e.latlng.lng);
@@ -108,27 +108,25 @@
 
     const leyenda = document.getElementById("leyenda");
     leyenda.innerHTML = `<b>Riesgo de roya</b><div class="escala">${[1, 2, 3].map((n) => `<span><i style="background:${COLOR[n]}"></i>${NOMBRE[n]}</span>`).join("")}</div>` +
-      `<small>Sin color: sin alerta · zona de 2 800 a 3 900 m</small>`;
+      `<small>Cada cuadro: 3 × 3 km · sin color: sin alerta (2 800–3 900 m)</small>`;
   }
 
-  /* Superficie suavizada: la matriz de niveles se dibuja como imagen pequeña (un píxel por celda),
-     se agranda con interpolación y un leve desenfoque, y se pone sobre el mapa. Fila 0 = sur. */
-  function imagenRiesgo(niveles) {
-    const H = niveles.length, W = niveles[0].length, k = 10;
-    const chica = document.createElement("canvas"); chica.width = W; chica.height = H;
-    const cc = chica.getContext("2d"), img = cc.createImageData(W, H);
+  /* Celdas nítidas: cada celda de 3 km es un cuadro de K píxeles en una imagen que se pone sobre el mapa
+     (más liviano que miles de rectángulos). En la capa de 3 km queda una línea fina entre celdas, para que
+     se vea la resolución; en la del global no, así las celdas iguales se juntan en sus bloques de 27 km.
+     Fila 0 = sur. */
+  const K = 12;
+  function imagenRiesgo(niveles, separar) {
+    const H = niveles.length, W = niveles[0].length, lado = separar ? K - 1 : K;
+    const lienzo = document.createElement("canvas"); lienzo.width = W * K; lienzo.height = H * K;
+    const g = lienzo.getContext("2d");
     niveles.forEach((fila, i) => fila.forEach((n, j) => {
       if (n < 0) return;
-      const o = ((H - 1 - i) * W + j) * 4, c = RGBA[n];
-      img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = c[3];
+      const c = RGBA[n];
+      g.fillStyle = `rgba(${c[0]},${c[1]},${c[2]},${c[3] / 255})`;
+      g.fillRect(j * K, (H - 1 - i) * K, lado, lado);
     }));
-    cc.putImageData(img, 0, 0);
-    const grande = document.createElement("canvas"); grande.width = W * k; grande.height = H * k;
-    const g = grande.getContext("2d");
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
-    g.filter = `blur(${k * 0.45}px)`;
-    g.drawImage(chica, 0, 0, W * k, H * k);
-    return grande.toDataURL();
+    return lienzo.toDataURL();
   }
 
   function limitesGrilla() {
@@ -141,7 +139,7 @@
   function pintarCeldas(niveles, nivelesGfs) {
     const poner = (capa, matriz, pane) => {
       capa.clearLayers();
-      if (matriz) capa.addLayer(L.imageOverlay(imagenRiesgo(matriz), limitesGrilla(), { pane, opacity: 0.78, interactive: false, className: "superficie" }));
+      if (matriz) capa.addLayer(L.imageOverlay(imagenRiesgo(matriz, pane === "celdas3km"), limitesGrilla(), { pane, opacity: 0.8, interactive: false, className: "celdas" }));
     };
     poner(capaCeldas, niveles, "celdas3km");
     poner(capaCeldasGfs, nivelesGfs, "celdasGfs");

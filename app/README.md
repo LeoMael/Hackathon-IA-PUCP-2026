@@ -100,6 +100,10 @@ app/
     ├── datos_ejemplo.js ← datos SINTÉTICOS con el formato del contrato (la interfaz avisa "DATOS DE EJEMPLO")
     ├── mapa.js          ← Leaflet: celdas, comparación con GFS, foco y abanico de viento
     ├── estilos.css      ← paleta y tipografía
+    ├── acerca.html      ← página del proyecto (acerca.css, acerca.js: figura 27 km vs 3 km con datos_demo.js)
+    ├── datos_demo.js    ← caso real de marzo de 2024 (lo genera generar_demo.py)
+    ├── sw.js            ← modo sin conexión: guarda la app y el último pronóstico
+    ├── manifest.webmanifest, icono.svg ← para instalarla en el celular
     └── vendor/          ← copias de Leaflet, Chart.js y la fuente Inter (OFL)
 ```
 
@@ -195,7 +199,7 @@ Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel latera
 
 0. **Bienvenida** (primera visita y botón "Cómo funciona"): los 4 pasos GFS → modelo 3 km → riesgo → acción, y el dato clave del 36 %.
 1. **Barra superior** (verde oscuro): marca, emisión del pronóstico en hora de Lima y fuente (en vivo, caché o caso histórico), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Caso real (mar 2024)", "Cómo funciona" y "Validación y límites" (este último incluye el enlace a los avisos de SENAMHI).
-2. **Mapa:** superficie de riesgo suavizada sobre la grilla de 3 km (al pasar el mouse se marca la celda real de 3 km). Una sola barra flotante arriba con la vista **Modelo 3 km / Global 27 km / Comparar** (lado a lado con un divisor que se arrastra) y la **línea de tiempo** (horizonte completo o un día; el botón ▶ recorre los días). Leyenda abajo a la derecha. Clic en cualquier punto → popup con "Ver pronóstico", "Añadir parcela" y "Reportar roya". Botón "Mi ubicación". Los reportes de roya se ven como rombos con su abanico de viento.
+2. **Mapa:** cada celda de 3 km es un cuadro nítido con una línea fina entre celdas, para que se vea la resolución; en la capa global las celdas iguales se juntan en sus bloques. Al pasar el mouse se marca la celda bajo el puntero. Una sola barra flotante arriba con la vista **Modelo 3 km / Global 27 km / Comparar** (lado a lado con un divisor que se arrastra) y la **línea de tiempo** (horizonte completo o un día; el botón ▶ recorre los días). Leyenda abajo a la derecha. Clic en cualquier punto → popup con "Ver pronóstico", "Añadir parcela" y "Reportar roya". Botón "Mi ubicación". Los reportes de roya se ven como rombos con su abanico de viento.
 3. **Indicadores** arriba del panel: parcelas a revisar, royas reportadas (21 días), día más crítico y % de la zona en alerta (frente al global).
 4. **Tarjeta "Qué hacer":** roya en campo, parcelas viento abajo, a quién revisar primero y desde qué día, y cuántas están sin alerta. Cada nombre lleva a su parcela. La comparación con el global queda debajo, en letra chica.
 5. **Parcelas como tarjetas**, ordenadas por prioridad: franja de color y etiqueta del nivel, cultivo · etapa · altitud, cuándo (inicio y horas seguidas), nivel según el global y mini-calendario de días.
@@ -204,6 +208,10 @@ Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel latera
 8. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
 
 **Identidad visual:** verde oscuro de marca (`#123a26`) solo en la barra y los controles activos; el resto, superficies claras para que el mapa y el riesgo resalten. Riesgo con una rampa ordinal de un solo tono (`#f29d4b` bajo, `#d9622b` medio, `#a13a17` alto), siempre acompañada de la palabra. Tipografía Inter (licencia OFL, en `web/vendor/fuentes/`, funciona sin internet) e íconos SVG propios en línea.
+
+**Página del proyecto (`web/acerca.html`):** para el jurado y para quien llega por primera vez. Problema, por qué 3 km (36 %), cómo funciona, resultados y límites, equipo y cómo correrlo. La figura 27 km vs 3 km se dibuja con la data real del caso de marzo de 2024 (`datos_demo.js`) sobre el relieve del DEM. Enlazada desde la barra ("El proyecto") y desde la bienvenida. El puntaje de Kaggle está escrito en la sección "Modelo y resultados": actualizarlo si cambia el envío final.
+
+**Sin conexión (`web/sw.js`, `manifest.webmanifest`):** con servidor, el navegador guarda la app y el último pronóstico. Todo pide primero a la red (con conexión nunca se ve una versión vieja); sin red se abre con lo guardado, la barra dice "guardado en el teléfono (sin conexión)" y un aviso explica que lo nuevo no se guardará hasta tener señal. El mapa base satelital no se guarda. En el celular se puede instalar como app ("Añadir a pantalla de inicio").
 
 **Criterios de experiencia de uso:**
 - Primero lo que hay que hacer (tarjeta "Qué hacer"), después la evidencia (tarjetas, días, gráficos). Los gráficos horarios van plegados en "Ver el clima hora a hora".
@@ -233,8 +241,22 @@ python app/servidor.py            # o: uvicorn app.servidor:app --port 8000
 ## 7. Despliegue
 
 1. **Local** (obligatorio y suficiente según las Bases): sección 6.
-2. **Hugging Face Spaces, CPU gratis, con Docker** (opcional, si sobra tiempo): un `Dockerfile` que instala `requirements.txt` y corre `HOST=0.0.0.0 PORT=7860 python app/servidor.py`. Aguanta torch.
-3. Alternativa: Render u otro servicio con plan gratuito para contenedores (se suspende si nadie lo usa; el primer acceso tarda).
+2. **Hugging Face Spaces con Docker (CPU gratis):** el `Dockerfile` de la raíz instala solo lo que usa la app (torch para CPU) y corre `python app/servidor.py` en el puerto 7860.
+   ```bash
+   # probarlo en local
+   docker build -t roya3k .
+   docker run -p 7860:7860 roya3k        # abrir http://localhost:7860
+   ```
+   Para publicarlo: crear un Space nuevo de tipo **Docker** en huggingface.co, y subir a ese Space `Dockerfile`, `.dockerignore`, `app/` y `models/`. El `README.md` del Space necesita esta cabecera:
+   ```yaml
+   ---
+   title: Roya 3K
+   sdk: docker
+   app_port: 7860
+   ---
+   ```
+   El disco del Space se borra al reiniciarse: las parcelas y reportes compartidos (`app/salidas/compartido.json`) no duran entre reinicios. Para la demo basta; para uso real haría falta un almacenamiento persistente.
+3. Alternativa: Render u otro servicio con plan gratuito para contenedores, con el mismo `Dockerfile` (se suspende si nadie lo usa; el primer acceso tarda).
 
 Si se despliega, mantenerlo en línea es responsabilidad del equipo y no hay extensiones de plazo. La demo debe poder hacerse en local con la caché.
 
