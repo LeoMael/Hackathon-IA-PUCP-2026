@@ -49,21 +49,21 @@ Guía técnica del producto para el equipo: qué hace, con qué está hecho, có
 ## 3. Arquitectura
 
 ```
-                    ┌──────────────────────── pronostico.py (job, cada 1–6 h) ─────────────────────────┐
+                    ┌──────────────────────── pronostico.py (cada 3 h, en memoria) ────────────────────┐
 Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ modelo.predecir() ──▶ mapas 3 km (RH,T,U,V) │
 (17×13, horario)   │                     │                                              │                │
                     │                     └──▶ GFS interpolado a 70×35 (misma regla) ────┤                │
                     │                                                                    ▼                │
                     │                         riesgo.py (perfil de perfiles.yaml) ──▶ nivel por celda    │
                     │                                                                    │                │
-                    │                         salidas/pronostico_latest.npz + .json ◀────┘                │
+                    │                         JSON del contrato (en memoria) ◀───────────┘                │
                     └──────────────────────────────────────────────────────────────────────────────────┘
                                                          │
                     ┌──────────── servidor.py (FastAPI, uvicorn) ─────────────────────┐
-                    │ GET  /api/pronostico  → JSON del contrato (lee salidas/)        │
+                    │ GET  /api/pronostico  → JSON del contrato                       │
                     │ GET  /api/celda?lat&lon → serie horaria 3 km y GFS de esa celda  │
-                    │ POST /api/registro    → guarda verificación en registros.csv    │
-                    │ POST /api/refrescar   → vuelve a correr pronostico.py           │
+                    │ POST /api/registro    → salidas/registros.csv                   │
+                    │ GET  /api/estado      → salud · GET /api/docs → documentación    │
                     │ GET  /                → web/ (index.html, app.js, estilos.css)   │
                     └──────────────────────────────┬──────────────────────────────────┘
                                                    │ fetch()
@@ -73,32 +73,30 @@ Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ mode
                     └─────────────────────────────────────────────────────────────────┘
 ```
 
-**Por qué el cálculo va aparte de la interfaz:** la descarga y el modelo corren una vez por ciclo del GFS. La API solo lee el resultado, así que la interfaz carga al instante, no gasta cuota de Open-Meteo y sigue funcionando si Open-Meteo falla en plena demo. Al arrancar, si `pronostico_latest` no existe o tiene más de 6 h, `servidor.py` corre `pronostico.py` una vez. Ambos se ejecutan dentro del mismo proceso.
+**Cómo se reparte el cálculo:** al arrancar, `servidor.py` corre `pronostico.calcular()` en segundo plano y guarda el resultado en memoria. Lo recalcula si pasaron más de 3 h. El GFS descargado queda en `salidas/gfs_cache.npz` y se reusa durante 3 h, así que las consultas de los usuarios **nunca** descargan. Si Open-Meteo falla, se usa la última caché (la barra dice "caché") y, si el recálculo falla, se sigue sirviendo el último pronóstico.
 
 ### Archivos
 
 ```
 app/
 ├── README.md            ← este archivo
-├── servidor.py          ← FastAPI: API + archivos de web/
-├── pronostico.py        ← job: GFS → modelo → riesgo (3 km y GFS) → salidas/
-├── modelo.py            ← carga models/ y expone predecir()
+├── servidor.py          ← FastAPI: API + archivos de web/ (python app/servidor.py)
+├── pronostico.py        ← GFS → modelo → riesgo (3 km y GFS) → JSON; armar() también lo usa generar_ejemplo.py
+├── modelo.py            ← predecir() e info(); hoy con sustituto PROVISIONAL (ver abajo)
+├── grilla.py            ← lat/lon/relieve de 3 km: data/static.npz o, si no está, grilla.json
+├── grilla.json          ← copia pequeña de la grilla y el DEM (17 KB) para correr sin data/
 ├── riesgo.py            ← rachas favorables, niveles, horas dudosas, franjas calmas
 ├── generar_ejemplo.py   ← genera web/datos_ejemplo.js (sintético) para diseñar sin modelo
 ├── perfiles.yaml        ← umbrales por cultivo
-├── parcelas.csv         ← parcelas demo (id, nombre, lat, lon, altitud, cultivo, etapa)
-├── registros.csv        ← verificaciones de campo (se crea al usar; no versionar)
 ├── gfs_forecast.py      ← OFICIAL, no modificar
-├── gfs_cache.npz        ← respaldo del GFS, versionado para la demo y los evaluadores
 ├── ejemplo_producto.py  ← ejemplo oficial de la plantilla (referencia)
-├── salidas/             ← pronostico_latest.npz/.json (generado; no versionar)
+├── salidas/             ← gfs_cache.npz y registros.csv (generados; no se versionan)
 └── web/
     ├── index.html       ← una sola pantalla
     ├── app.js           ← estado, llamadas a la API, priorización, recomendación, detalle, WhatsApp
     ├── datos_ejemplo.js ← datos SINTÉTICOS con el formato del contrato (la interfaz avisa "DATOS DE EJEMPLO")
     ├── mapa.js          ← Leaflet: celdas, comparación con GFS, foco y abanico de viento
     ├── estilos.css      ← paleta y tipografía
-    ├── img/             ← referencias de síntomas y signos (dibujos propios o con licencia libre)
     └── vendor/          ← copias de Leaflet y Chart.js
 ```
 
@@ -116,9 +114,14 @@ def predecir(X: np.ndarray, times: np.ndarray) -> np.ndarray:
 
 Recibe la **secuencia completa** (no ventanas sueltas), porque el modelo final puede usar la evolución temporal. Si el modelo usa ventanas `[t-2, t-1, t]`, las arma internamente con `make_windows`. `riesgo.py` y la interfaz no saben qué modelo hay detrás: cambiar de modelo solo toca este archivo.
 
-⚠️ **Pendiente (bloqueante):** hoy no hay pesos en `models/` y E250 no corre sobre un GFS cualquiera. Hasta resolverlo, `modelo.py` no debe traer un modelo de relleno en la versión entregada.
+⚠️ **Pendiente (bloqueante):** hoy no hay pesos en `models/`. Mientras tanto `modelo.py` usa un **sustituto provisional** (GFS interpolado bilineal + corrección de temperatura de −6,5 K/km respecto del relieve suavizado a ~27 km). `info()` lo marca como `provisional` y la interfaz muestra el aviso "MODELO PROVISIONAL". **Antes de entregar** hay que poner los pesos de la submission final en `models/modelo_producto.pt` (o `ROYA_PESOS=/ruta`) e implementar la carga en `predecir()`; con pesos presentes, `info()` devuelve archivo y SHA-256.
 
-### Contrato `salidas/pronostico_latest.json`
+Paso a paso para conectar el modelo final:
+1. Guardar los pesos en `models/` y anotar en `models/README.md` qué submission de Kaggle son.
+2. En `modelo.py`, cargar el modelo una sola vez (`lru_cache`) y aplicar la misma normalización y las mismas ventanas que en el entrenamiento.
+3. Devolver `(N, 70, 35, 4)` con fila 0 = sur, T en K. Verificar con `python app/pronostico.py`: los niveles 3 km y GFS deberían diferir más que con el sustituto.
+
+### Contrato de `/api/pronostico`
 
 ```json
 {
@@ -197,19 +200,19 @@ Fuera del alcance: órdenes de sí/no, lluvia o radiación presentadas como sali
 ```bash
 # desde la raíz del repo
 pip install -r requirements.txt
-uvicorn app.servidor:app --port 8000
-# abrir http://localhost:8000
+python app/servidor.py            # o: uvicorn app.servidor:app --port 8000
+# abrir http://localhost:8000  (el primer pronóstico tarda unos segundos: descarga ~221 puntos)
 ```
 
-- Sin internet, o si Open-Meteo falla, usa `app/gfs_cache.npz` y lo indica en la barra.
+- Sin internet, o si Open-Meteo falla, usa `app/salidas/gfs_cache.npz` (si existe) y lo indica en la barra. Sin caché y sin internet, la interfaz cae a los datos de ejemplo con su aviso.
 - **Ver solo el diseño, sin servidor:** abrir `app/web/index.html` en el navegador. Sin `/api/pronostico`, la interfaz usa `datos_ejemplo.js` y muestra el aviso "DATOS DE EJEMPLO". Para regenerarlo: `python app/generar_ejemplo.py`.
-- Para forzar un pronóstico nuevo: `python app/pronostico.py --refrescar`.
-- No necesita `data/train.npz`. Los pesos se leen de `models/`.
+- Para ver el pronóstico en consola (sin servidor): `python app/pronostico.py`. Para forzar una descarga nueva, borrar `app/salidas/gfs_cache.npz`.
+- No necesita la carpeta `data/`: la grilla viene en `grilla.json`. Los pesos se leen de `models/`.
 
 ## 7. Despliegue
 
 1. **Local** (obligatorio y suficiente según las Bases): sección 6.
-2. **Hugging Face Spaces, CPU gratis, con Docker** (opcional, si sobra tiempo): un `Dockerfile` que instala `requirements.txt` y corre `uvicorn app.servidor:app --host 0.0.0.0 --port 7860`. Aguanta torch.
+2. **Hugging Face Spaces, CPU gratis, con Docker** (opcional, si sobra tiempo): un `Dockerfile` que instala `requirements.txt` y corre `HOST=0.0.0.0 PORT=7860 python app/servidor.py`. Aguanta torch.
 3. Alternativa: Render u otro servicio con plan gratuito para contenedores (se suspende si nadie lo usa; el primer acceso tarda).
 
 Si se despliega, mantenerlo en línea es responsabilidad del equipo y no hay extensiones de plazo. La demo debe poder hacerse en local con la caché.
@@ -219,4 +222,4 @@ Si se despliega, mantenerlo en línea es responsabilidad del equipo y no hay ext
 - GFS 17×13: fila 0 = norte. WRF y DEM 70×35: fila 0 = sur. `modelo.predecir` devuelve fila 0 = sur.
 - Variables siempre en el orden RH, T, U, V. Se guarda en K y m/s, se muestra en °C y km/h.
 - Tiempos guardados en UTC (`YYYYMMDDHH`), mostrados en hora de Lima.
-- No versionar: `app/salidas/`, `app/registros.csv`, `.env`.
+- No versionar: `app/salidas/` (ya cubierto por `.gitignore`), `.env`.

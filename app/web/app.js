@@ -123,8 +123,11 @@
   function renderBarra() {
     const d = estado.datos;
     const fuente = d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : "Open-Meteo en vivo";
-    document.getElementById("emision").innerHTML = `GFS emitido <b>${fmtCompleto.format(fechaUTC(d.emision_utc))}</b> · fuente: ${fuente}`;
-    document.getElementById("aviso-ejemplo").hidden = !d.ejemplo;
+    document.getElementById("emision").innerHTML = `Pronóstico GFS desde <b>${fmtCompleto.format(fechaUTC(d.emision_utc))}</b> · fuente: ${fuente}`;
+    const aviso = document.getElementById("aviso-ejemplo");
+    const provisional = !d.ejemplo && d.modelo && d.modelo.provisional;
+    aviso.hidden = !(d.ejemplo || provisional);
+    if (provisional) aviso.innerHTML = "<strong>MODELO PROVISIONAL.</strong> El clima es el GFS real de hoy, pero la capa de 3 km todavía no usa el modelo de Kaggle: es el GFS interpolado con corrección de temperatura por altura. Por eso casi no difiere del GFS.";
     const sel = document.getElementById("horizonte");
     sel.innerHTML = d.horizontes.map((h) => `<option value="${h}" ${h === estado.horizonte ? "selected" : ""}>${h === 120 ? "5 días" : h + " h"}</option>`).join("");
   }
@@ -372,7 +375,8 @@
     const m = estado.datos.modelo;
     document.getElementById("validacion-cuerpo").innerHTML = `
       <h3>Modelo en uso</h3>
-      ${m ? `<p>Pesos: <code>${esc(m.archivo)}</code><br>SHA-256: <code style="font-size:11px">${esc(m.sha256)}</code></p>`
+      ${m && !m.provisional ? `<p>Pesos: <code>${esc(m.archivo)}</code><br>SHA-256: <code style="font-size:11px">${esc(m.sha256)}</code></p>`
+          : m ? `<p><b>Modelo provisional.</b> ${esc(m.descripcion)}</p>`
           : `<p><b>Sin modelo conectado.</b> Esta pantalla usa datos sintéticos de ejemplo.</p>`}
       <h3>¿El GFS cambia la decisión? (data oficial, feb–jun 2024)</h3>
       <p class="ayuda">Zona 2 800–3 900 m. Hora favorable: RH ≥ 90 % y 5–15 °C. Día de riesgo: ≥ 6 h favorables. Referencia: WRF 3 km.</p>
