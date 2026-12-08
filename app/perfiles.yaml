@@ -1,0 +1,23 @@
+# Umbrales de riesgo climático por cultivo.
+# Valores PROVISIONALES: confirmar contra la referencia agronómica (INIA) antes de entregar,
+# y fijarlos antes de mirar la demo (no ajustarlos para que "se vea bien").
+
+trigo_roya:
+  nombre: "Trigo · roya amarilla"
+  rh_min: 90                 # aproximación a hoja mojada / rocío (%)
+  t_rango_c: [5, 15]         # clima fresco (°C)
+  niveles_horas: {bajo: 4, medio: 6, alto: 10}   # racha de horas seguidas favorables
+  zona_m: [2800, 3900]       # altitudes evaluadas
+  etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
+  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48, abanico_grados: 30, alcance_km: 15}
+  viento_calmo: {velocidad_max_ms: 2.0, horas_lima: [6, 17], duracion_min_h: 2}
+
+cebada_roya:
+  nombre: "Cebada · roya amarilla"
+  rh_min: 90
+  t_rango_c: [5, 15]
+  niveles_horas: {bajo: 4, medio: 6, alto: 10}
+  zona_m: [2800, 3900]
+  etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
+  viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48, abanico_grados: 30, alcance_km: 15}
+  viento_calmo: {velocidad_max_ms: 2.0, horas_lima: [6, 17], duracion_min_h: 2}

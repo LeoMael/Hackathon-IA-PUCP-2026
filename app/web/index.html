@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roya 3K · Alerta de roya en trigo y cebada a 3 km</title>
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <header class="barra">
+    <div class="marca">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 22V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zm0-4c3 0 5-2 5-5-3 0-5 2-5 5zm0 8c3 0 5-2 5-5-3 0-5 2-5 5zm0 0c-3 0-5-2-5-5 3 0 5 2 5 5z" fill="currentColor"/></svg>
+      </span>
+      <div>
+        <strong>Roya 3K</strong>
+        <span class="sub">Alerta de roya amarilla · trigo y cebada · Áncash</span>
+      </div>
+    </div>
+
+    <div class="controles">
+      <div class="emision" id="emision" title="Hora de emisión del pronóstico GFS (hora de Lima)">—</div>
+      <label class="control">Horizonte
+        <select id="horizonte"></select>
+      </label>
+      <label class="control">Cultivo
+        <select id="filtro-cultivo">
+          <option value="todos">Trigo y cebada</option>
+          <option value="trigo">Trigo</option>
+          <option value="cebada">Cebada</option>
+        </select>
+      </label>
+      <a class="enlace" href="https://www.senamhi.gob.pe/" target="_blank" rel="noopener">Avisos SENAMHI <small>(externo)</small></a>
+      <button class="enlace" id="abrir-validacion" type="button">Validación y límites</button>
+    </div>
+  </header>
+
+  <div class="aviso-ejemplo" id="aviso-ejemplo" hidden>
+    <strong>DATOS DE EJEMPLO.</strong> El modelo todavía no está conectado: los valores son sintéticos y sirven solo para revisar el diseño. No son un pronóstico.
+  </div>
+
+  <main class="layout">
+    <section class="panel-mapa" aria-label="Mapa de riesgo">
+      <div id="mapa"></div>
+      <div class="mapa-controles">
+        <div class="segmentado" role="group" aria-label="Fuente del mapa">
+          <button type="button" class="activo" data-fuente="3km">Modelo 3 km</button>
+          <button type="button" data-fuente="gfs">GFS 27 km</button>
+        </div>
+        <div class="leyenda" id="leyenda"></div>
+      </div>
+      <div class="foco-info" id="foco-info" hidden></div>
+    </section>
+
+    <aside class="panel-lateral">
+      <section class="tarjeta">
+        <div class="resumen" id="resumen"></div>
+        <div class="tabla-envoltura">
+          <table class="tabla" id="tabla">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Parcela</th>
+                <th>Cultivo · etapa</th>
+                <th>Riesgo 3 km</th>
+                <th>Ventana crítica</th>
+                <th>Según GFS</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="ayuda">Clic en una fila o en el mapa para ver el detalle. Clic en una zona vacía del mapa para añadir una parcela.</p>
+      </section>
+
+      <section class="tarjeta" id="detalle" hidden></section>
+    </aside>
+  </main>
+
+  <dialog id="dlg-validacion" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Validación y límites</h2><button aria-label="Cerrar">✕</button></form>
+    <div id="validacion-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dlg-whatsapp" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Aviso por WhatsApp</h2><button aria-label="Cerrar">✕</button></form>
+    <div class="control-fila">
+      <label class="control">Idioma
+        <select id="wa-idioma">
+          <option value="es">Castellano</option>
+          <option value="qu" disabled>Quechua (plantilla en revisión)</option>
+        </select>
+      </label>
+    </div>
+    <pre class="wa-texto" id="wa-texto"></pre>
+    <p class="ayuda" id="wa-tamano"></p>
+    <div class="acciones">
+      <button type="button" class="boton secundario" id="wa-copiar">Copiar texto</button>
+      <a class="boton" id="wa-abrir" target="_blank" rel="noopener">Abrir WhatsApp</a>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-parcela" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Añadir parcela</h2><button aria-label="Cerrar">✕</button></form>
+    <form id="form-parcela" class="formulario">
+      <p class="ayuda" id="np-celda"></p>
+      <label class="control">Nombre <input id="np-nombre" required maxlength="60" placeholder="Ej.: Chacra de la familia Quispe"></label>
+      <label class="control">Cultivo
+        <select id="np-cultivo"><option value="trigo">Trigo</option><option value="cebada">Cebada</option></select>
+      </label>
+      <label class="control">Etapa <select id="np-etapa"></select></label>
+      <div class="acciones"><button class="boton" type="submit">Añadir</button></div>
+    </form>
+  </dialog>
+
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="datos_ejemplo.js"></script>
+  <script src="mapa.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

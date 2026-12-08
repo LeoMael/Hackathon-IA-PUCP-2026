@@ -62,7 +62,6 @@ Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ mode
                     ┌──────────── servidor.py (FastAPI, uvicorn) ─────────────────────┐
                     │ GET  /api/pronostico  → JSON del contrato (lee salidas/)        │
                     │ GET  /api/celda?lat&lon → serie horaria 3 km y GFS de esa celda  │
-                    │ POST /api/foco        → parcelas y celdas viento abajo          │
                     │ POST /api/registro    → guarda verificación en registros.csv    │
                     │ POST /api/refrescar   → vuelve a correr pronostico.py           │
                     │ GET  /                → web/ (index.html, app.js, estilos.css)   │
@@ -70,7 +69,7 @@ Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ mode
                                                    │ fetch()
                     ┌──────────── navegador (web/) ▼──────────────────────────────────┐
                     │ mapa Leaflet · tabla priorizada · detalle Chart.js · WhatsApp   │
-                    │ priorización (nivel × etapa × observación) con priorizacion.py  │
+                    │ priorización (nivel × etapa × observación) y foco de viento      │
                     └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -84,9 +83,8 @@ app/
 ├── servidor.py          ← FastAPI: API + archivos de web/
 ├── pronostico.py        ← job: GFS → modelo → riesgo (3 km y GFS) → salidas/
 ├── modelo.py            ← carga models/ y expone predecir()
-├── riesgo.py            ← rachas favorables, niveles, horas dudosas, viento calmo, foco → viento abajo
-├── priorizacion.py      ← nivel × etapa × observación → orden y recomendación
-├── mensajes.py          ← plantillas de aviso
+├── riesgo.py            ← rachas favorables, niveles, horas dudosas, franjas calmas
+├── generar_ejemplo.py   ← genera web/datos_ejemplo.js (sintético) para diseñar sin modelo
 ├── perfiles.yaml        ← umbrales por cultivo
 ├── parcelas.csv         ← parcelas demo (id, nombre, lat, lon, altitud, cultivo, etapa)
 ├── registros.csv        ← verificaciones de campo (se crea al usar; no versionar)
@@ -96,7 +94,8 @@ app/
 ├── salidas/             ← pronostico_latest.npz/.json (generado; no versionar)
 └── web/
     ├── index.html       ← una sola pantalla
-    ├── app.js           ← estado, llamadas a la API, tabla, detalle, WhatsApp
+    ├── app.js           ← estado, llamadas a la API, priorización, recomendación, detalle, WhatsApp
+    ├── datos_ejemplo.js ← datos SINTÉTICOS con el formato del contrato (la interfaz avisa "DATOS DE EJEMPLO")
     ├── mapa.js          ← Leaflet: celdas, comparación con GFS, foco y abanico de viento
     ├── estilos.css      ← paleta y tipografía
     ├── img/             ← referencias de síntomas y signos (dibujos propios o con licencia libre)
@@ -137,7 +136,11 @@ Recibe la **secuencia completa** (no ventanas sueltas), porque el modelo final p
   }]
 }
 ```
-Los niveles van de 0 a 3 (sin alerta, bajo, medio, alto). La interfaz convierte UTC a hora de Lima.
+Los niveles van de 0 a 3 (sin alerta, bajo, medio, alto); -1 marca celdas fuera de la zona evaluada. La interfaz convierte UTC a hora de Lima.
+
+**Formato real (el que ya usa la interfaz, ver `generar_ejemplo.py`):** además de lo anterior, el JSON trae `horizontes` ([48, 72, 120]), `grilla` (`lats`, `lons`, `dem`), `perfil_cfg` (umbrales que usa la interfaz) y, por parcela, `por_horizonte` con `nivel_3km`, `nivel_gfs`, `revisar_campo` y `ventana` (índices de hora) para cada horizonte, `franjas_calmas` (índices), `serie` (rh, t_c, u_ms, v_ms) y `serie_gfs` (rh, t_c). `celdas.nivel_3km` y `celdas.nivel_gfs` vienen por horizonte. `pronostico.py` debe producir exactamente esa estructura.
+
+**Se calcula en el navegador (no en el servidor):** la priorización (nivel × etapa × lo observado), la recomendación de la matriz y el foco de viento (abanico desde la serie de viento de la parcela foco). Las parcelas añadidas, las etapas, lo observado y el foco se guardan en el `localStorage` del navegador; las verificaciones también se envían a `/api/registro` cuando hay servidor.
 
 ---
 
@@ -199,6 +202,7 @@ uvicorn app.servidor:app --port 8000
 ```
 
 - Sin internet, o si Open-Meteo falla, usa `app/gfs_cache.npz` y lo indica en la barra.
+- **Ver solo el diseño, sin servidor:** abrir `app/web/index.html` en el navegador. Sin `/api/pronostico`, la interfaz usa `datos_ejemplo.js` y muestra el aviso "DATOS DE EJEMPLO". Para regenerarlo: `python app/generar_ejemplo.py`.
 - Para forzar un pronóstico nuevo: `python app/pronostico.py --refrescar`.
 - No necesita `data/train.npz`. Los pesos se leen de `models/`.
 
