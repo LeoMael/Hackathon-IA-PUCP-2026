@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Roya 3K · Alerta de roya en trigo y cebada a 3 km</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect width=%2224%22 height=%2224%22 rx=%226%22 fill=%22%23123a26%22/%3E%3Cpath d=%22M12 20V9%22 stroke=%22%23fff%22 stroke-width=%221.8%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M12 13c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 0c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z%22 fill=%22%23f29d4b%22/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#123a26">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icono.svg">
+  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="preload" href="vendor/fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <div class="cargando" id="cargando" role="status" aria-live="polite">
+    <div class="cargando-caja">
+      <span class="giro" aria-hidden="true"></span>
+      <p><b>Descargando el pronóstico de hoy…</b></p>
+      <p class="ayuda">La primera vez tarda unos segundos: se baja el pronóstico global y se calcula el clima a 3 km.</p>
+    </div>
+  </div>
+  <div class="avisos" id="avisos" aria-live="polite"></div>
+  <div class="globo" id="globo" role="tooltip" hidden></div>
+  <header class="barra">
+    <div class="marca">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 22V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zm0-4c3 0 5-2 5-5-3 0-5 2-5 5zm0 8c3 0 5-2 5-5-3 0-5 2-5 5zm0 0c-3 0-5-2-5-5 3 0 5 2 5 5z" fill="currentColor"/></svg>
+      </span>
+      <div>
+        <strong>Roya 3K <span class="sub">Alerta de roya amarilla · trigo y cebada · Áncash</span></strong>
+        <div class="emision" id="emision" title="Hora de emisión del pronóstico GFS (hora de Lima)">—</div>
+      </div>
+    </div>
+
+    <div class="controles">
+      <label class="control">Horizonte
+        <select id="horizonte"></select>
+      </label>
+      <label class="control">Cultivo
+        <select id="filtro-cultivo">
+          <option value="todos">Trigo y cebada</option>
+          <option value="trigo">Trigo</option>
+          <option value="cebada">Cebada</option>
+        </select>
+      </label>
+      <a class="enlace" id="enlace-caso" href="?caso=demo">Caso real (mar 2024)</a>
+      <button class="enlace" id="abrir-bienvenida" type="button">Cómo funciona</button>
+      <a class="enlace" href="./">El proyecto</a>
+      <button class="enlace" id="abrir-validacion" type="button">Validación y límites</button>
+    </div>
+  </header>
+
+  <div class="aviso-ejemplo" id="aviso-ejemplo" hidden>
+    <strong>DATOS DE EJEMPLO.</strong> El modelo todavía no está conectado: los valores son sintéticos y sirven solo para revisar el diseño. No son un pronóstico.
+  </div>
+
+  <main class="layout">
+    <section class="panel-mapa" aria-label="Mapa de riesgo">
+      <div id="mapa"></div>
+      <div class="mapa-barra">
+        <div class="segmentado vista" role="group" aria-label="Qué muestra el mapa">
+          <button type="button" class="activo" data-fuente="3km">Modelo 3 km</button>
+          <button type="button" data-fuente="gfs" title="Pronóstico global GFS, celdas de 27 km, sin nuestro modelo">Global 27 km</button>
+          <button type="button" data-fuente="comparar" title="Global a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
+        </div>
+        <div class="linea-tiempo" role="group" aria-label="Período que muestra el mapa">
+          <button type="button" class="reproducir" id="reproducir" aria-label="Recorrer los días en el mapa" title="Recorrer los días"></button>
+          <div class="dias-mapa" id="selector-dias"></div>
+        </div>
+      </div>
+      <div class="leyenda" id="leyenda"></div>
+      <div class="foco-info" id="foco-info" hidden></div>
+    </section>
+
+    <aside class="panel-lateral">
+      <section class="indicadores" id="indicadores" aria-label="Resumen"></section>
+      <section class="tarjeta tarjeta-accion" id="resumen"></section>
+      <section class="tarjeta">
+        <div class="lista-cab">
+          <h3>Parcelas <span class="cuenta" id="lista-cuenta"></span></h3>
+          <span class="ayuda">por prioridad · riesgo <button type="button" class="info" data-info="riesgo" aria-label="Qué significa el riesgo">?</button> · global <button type="button" class="info" data-info="global" aria-label="Qué es el pronóstico global">?</button></span>
+        </div>
+        <div class="lista" id="lista"></div>
+        <p class="ayuda">Toque una parcela para ver el detalle, o cualquier punto del mapa para ver su pronóstico, añadir una parcela o reportar roya. <span id="estado-compartido"></span></p>
+      </section>
+
+      <section class="tarjeta" id="detalle" hidden></section>
+    </aside>
+  </main>
+
+  <dialog id="dlg-bienvenida" class="dialogo bienvenida">
+    <form method="dialog" class="dialogo-cab"><h2>Roya 3K</h2><button aria-label="Cerrar">✕</button></form>
+    <p class="lema">Alerta de roya amarilla para trigo y cebada en Áncash, con el clima a 3 km de detalle. Para técnicos agrarios y cooperativas.</p>
+    <ol class="flujo">
+      <li><b>Pronóstico global</b><span>GFS, 4 veces al día. Celdas de 27 km: no distingue un valle de la ladera de al lado.</span></li>
+      <li><b>Nuestro modelo de IA</b><span>Lo lleva a 3 km con el relieve de la Cordillera Blanca: humedad, temperatura y viento, hora a hora.</span></li>
+      <li><b>Riesgo por parcela y día</b><span>Cuenta las horas seguidas de humedad muy alta y clima fresco, que favorecen a la roya.</span></li>
+      <li><b>Acción en campo</b><span>Qué parcela revisar primero, aviso por WhatsApp y reportes de roya que alertan a las parcelas viento abajo.</span></li>
+    </ol>
+    <div class="dato-clave"><b>36 %</b><span>de los días, el pronóstico global lleva a una decisión distinta que el clima a 3 km.<small>Referencia WRF de la data oficial, feb–jun 2024, zona de cereales (2 800–3 900 m). Detalle en "Validación y límites".</small></span></div>
+    <form method="dialog" class="acciones">
+      <button class="boton" value="empezar">Empezar</button>
+      <a class="boton secundario" id="bienvenida-caso" href="?caso=demo">Ver un caso real (marzo 2024)</a>
+      <a class="enlace" href="./">Conocer el proyecto →</a>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-confirmar" class="dialogo dialogo-chico">
+    <p id="confirmar-texto"></p>
+    <form method="dialog" class="acciones">
+      <button class="boton secundario" value="no">Cancelar</button>
+      <button class="boton peligro" value="si" id="confirmar-si">Quitar</button>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-validacion" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Validación y límites</h2><button aria-label="Cerrar">✕</button></form>
+    <div id="validacion-cuerpo"></div>
+  </dialog>
+
+  <dialog id="dlg-whatsapp" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Aviso por WhatsApp</h2><button aria-label="Cerrar">✕</button></form>
+    <div class="control-fila">
+      <label class="control">Idioma
+        <select id="wa-idioma">
+          <option value="es">Castellano</option>
+          <option value="qu" disabled>Quechua (plantilla en revisión)</option>
+        </select>
+      </label>
+    </div>
+    <pre class="wa-texto" id="wa-texto"></pre>
+    <p class="ayuda" id="wa-tamano"></p>
+    <div class="acciones">
+      <button type="button" class="boton secundario" id="wa-copiar">Copiar texto</button>
+      <a class="boton" id="wa-abrir" target="_blank" rel="noopener">Abrir WhatsApp</a>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-parcela" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Añadir parcela</h2><button aria-label="Cerrar">✕</button></form>
+    <form id="form-parcela" class="formulario">
+      <p class="ayuda" id="np-celda"></p>
+      <label class="control">Nombre <input id="np-nombre" required maxlength="60" placeholder="Ej.: Chacra de la familia Quispe"></label>
+      <label class="control">Cultivo
+        <select id="np-cultivo"><option value="trigo">Trigo</option><option value="cebada">Cebada</option></select>
+      </label>
+      <label class="control">Etapa <select id="np-etapa"></select></label>
+      <div class="acciones"><button class="boton" type="submit">Añadir</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlg-reporte" class="dialogo">
+    <form method="dialog" class="dialogo-cab"><h2>Reportar roya vista</h2><button aria-label="Cerrar">✕</button></form>
+    <form id="form-reporte" class="formulario">
+      <p class="ayuda" id="rep-lugar"></p>
+      <fieldset class="opciones-reporte">
+        <legend>¿Qué se vio en las hojas?</legend>
+        <label><input type="radio" name="rep-tipo" value="rayas" required> Rayas amarillas a lo largo de la hoja (síntoma)</label>
+        <label><input type="radio" name="rep-tipo" value="polvillo"> Polvillo amarillo-anaranjado que mancha el dedo (signo)</label>
+      </fieldset>
+      <label class="control">Nota (opcional) <input id="rep-nota" maxlength="140" placeholder="Ej.: varias plantas en el borde de la chacra"></label>
+      <p class="ayuda">El reporte se muestra a todo el equipo y se usa como foco: el viento de las próximas 48 h indica qué parcelas quedan viento abajo. Deja de contar a las 3 semanas.</p>
+      <div class="acciones"><button class="boton" type="submit">Reportar</button></div>
+    </form>
+  </dialog>
+
+  <script src="vendor/leaflet.js"></script>
+  <script src="vendor/chart.umd.min.js"></script>
+  <script src="datos_ejemplo.js"></script>
+  <script src="mapa.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -9,24 +9,48 @@ html { scroll-behavior: smooth; }
 .boton.claro:hover { background: rgba(255, 255, 255, .2); }
 .sobre { margin: 0 0 8px; font-size: 12.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--marca-claro); }
 
-/* ---------- portada ---------- */
-.portada { background: radial-gradient(1200px 500px at 80% 20%, #1f5a3a 0%, var(--marca-oscuro) 60%); color: #fff; padding: 0 24px 64px; }
-.portada-nav { max-width: 1160px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; flex-wrap: wrap; }
+/* ---------- portada: fondo satelital, dispositivos con la app y llamada principal ---------- */
+.portada {
+  position: relative; color: #fff; padding: 0 24px 72px;
+  background:
+    linear-gradient(90deg, rgba(8, 26, 16, .25) 0%, rgba(8, 26, 16, .5) 45%, rgba(8, 26, 16, .82) 100%),
+    linear-gradient(180deg, rgba(8, 26, 16, .65) 0%, rgba(8, 26, 16, 0) 22%),
+    url("img/fondo-satelital.jpg") center / cover no-repeat, var(--marca-oscuro);
+}
+.portada-nav { max-width: 1220px; margin: 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; flex-wrap: wrap; }
 .portada-nav .marca { color: #fff; text-decoration: none; }
 .portada-enlaces { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
-.portada-enlaces a:not(.boton) { color: #cfe3d6; text-decoration: none; font-size: 14px; font-weight: 500; }
+.portada-enlaces a:not(.boton) { color: #e3efe7; text-decoration: none; font-size: 14px; font-weight: 500; }
 .portada-enlaces a:not(.boton):hover { color: #fff; }
 .portada-enlaces a.boton { background: #fff; color: var(--marca); }
-.portada-enlaces .boton:hover { background: var(--marca-suave); }
-.portada-cuerpo { max-width: 1160px; margin: 36px auto 0; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 56px; align-items: center; }
-.portada .sobre { color: #8fd0a8; }
-.portada h1 { font-size: clamp(32px, 4.6vw, 52px); line-height: 1.07; letter-spacing: -.025em; margin: 0 0 18px; font-weight: 750; }
+.portada-enlaces a.boton:hover { background: var(--marca-suave); }
+.portada-cuerpo { max-width: 1220px; margin: 40px auto 0; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 56px; align-items: center; min-height: 520px; }
+.portada .sobre { color: #a6dcb9; }
+.portada h1 { font-size: clamp(32px, 4.2vw, 54px); line-height: 1.06; letter-spacing: -.025em; margin: 0 0 18px; font-weight: 750; text-shadow: 0 2px 18px rgba(0, 0, 0, .35); }
 .portada h1 span { color: #f6b26b; }
-.bajada { font-size: 18px; line-height: 1.55; color: #d6eadd; margin: 0 0 28px; max-width: 34em; }
-.portada-botones { display: flex; gap: 12px; flex-wrap: wrap; }
-.nota-modelo { margin: 18px 0 0; font-size: 13px; color: #f3d3a6; border-left: 3px solid #f29d4b; padding: 6px 10px; background: rgba(0, 0, 0, .15); border-radius: 0 8px 8px 0; max-width: 36em; }
+.bajada { font-size: 18px; line-height: 1.55; color: #e3efe7; margin: 0 0 30px; max-width: 32em; }
+.portada-botones { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.boton.enorme { padding: 18px 28px; font-size: 18px; border-radius: 14px; gap: 10px; background: #f29d4b; color: #2b1300 !important; box-shadow: 0 10px 30px rgba(242, 157, 75, .35); }
+.boton.enorme:hover { background: #f6b26b; transform: translateY(-1px); }
+.portada-dato { margin: 26px 0 0; font-size: 14.5px; color: #e3efe7; display: flex; gap: 10px; align-items: baseline; max-width: 34em; }
+.portada-dato b { white-space: nowrap; font-size: 26px; color: #f6b26b; font-weight: 750; }
+.nota-modelo { margin: 18px 0 0; font-size: 13px; color: #f3d3a6; border-left: 3px solid #f29d4b; padding: 6px 10px; background: rgba(0, 0, 0, .3); border-radius: 0 8px 8px 0; max-width: 36em; }
+.credito-imagen { position: absolute; right: 14px; bottom: 8px; margin: 0; font-size: 10.5px; color: rgba(255, 255, 255, .55); }
 
-.comparacion { margin: 0; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); border-radius: 18px; padding: 18px; }
+.dispositivos { position: relative; padding: 0 0 30px 0; }
+.laptop { position: relative; width: 100%; max-width: 640px; }
+.laptop-pantalla { background: #111; border-radius: 14px 14px 0 0; padding: 12px 12px 14px; box-shadow: 0 30px 60px rgba(0, 0, 0, .45); border: 1px solid #333; }
+.laptop-pantalla img { display: block; width: 100%; height: auto; border-radius: 3px; }
+.laptop-base { height: 14px; margin: 0 -6%; background: linear-gradient(#cfd4d1, #9aa19c); border-radius: 0 0 14px 14px; box-shadow: 0 14px 30px rgba(0, 0, 0, .4); }
+.telefono { position: absolute; right: -10px; bottom: 0; width: 27%; max-width: 175px; aspect-ratio: 390 / 800; background: #111; border-radius: 26px; padding: 7px; box-shadow: 0 24px 50px rgba(0, 0, 0, .55); border: 1px solid #333; overflow: hidden; }
+.telefono img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 20px; }
+
+/* figura 27 km vs 3 km (sección del problema) */
+.por-que-3km { margin-top: 44px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: center; background: var(--marca-oscuro); color: #fff; border-radius: 20px; padding: 32px; }
+.por-que-3km h3 { margin: 0 0 10px; font-size: 22px; letter-spacing: -.01em; }
+.por-que-3km p { color: #d6eadd !important; font-size: 15.5px !important; }
+.por-que-3km .boton { background: #fff; color: var(--marca) !important; margin-top: 6px; }
+.comparacion { margin: 0; background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .14); border-radius: 16px; padding: 18px; }
 .comparacion-mapas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .comparacion-mapas div { display: grid; gap: 4px; justify-items: center; text-align: center; }
 .comparacion canvas { width: 100%; max-width: 190px; height: auto; border-radius: 8px; image-rendering: pixelated; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
@@ -83,7 +107,11 @@ html { scroll-behavior: smooth; }
 .cierre .portada-botones { justify-content: center; }
 
 @media (max-width: 900px) {
-  .portada-cuerpo, .columnas { grid-template-columns: 1fr; gap: 32px; }
+  .portada-cuerpo, .columnas, .por-que-3km { grid-template-columns: 1fr; gap: 32px; }
+  .portada-cuerpo { min-height: 0; }
+  .portada { background: linear-gradient(180deg, rgba(8, 26, 16, .86) 0%, rgba(8, 26, 16, .78) 55%, rgba(8, 26, 16, .45) 100%), url("img/fondo-satelital.jpg") 62% center / cover no-repeat, var(--marca-oscuro); }
+  .portada-texto { order: -1; }
+  .dispositivos { max-width: 560px; margin: 0 auto; width: 100%; }
   .pasos { grid-template-columns: 1fr 1fr; }
   .pasos li:nth-child(2)::after { content: none; }
   .funciones { grid-template-columns: 1fr 1fr; }
@@ -94,6 +122,9 @@ html { scroll-behavior: smooth; }
   .pasos li::after { content: none !important; }
   .seccion { padding-top: 52px; }
   .bajada { font-size: 16px; }
+  .boton.enorme { width: 100%; justify-content: center; }
+  .por-que-3km { padding: 22px; }
+  .telefono { right: 0; }
   .cifra b { font-size: 22px; }
   .cifra.destacada b { font-size: 32px; }
 }

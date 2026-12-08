@@ -66,7 +66,7 @@ Open-Meteo GFS ──▶ │ gfs_forecast.get_gfs_forecast(cache) ──▶ mode
                     │ POST/PUT/DELETE       → /api/parcelas, /api/etapas, /api/obs,   │
                     │                         /api/reportes (salidas/compartido.json)  │
                     │ GET  /api/estado      → salud · GET /api/docs → documentación    │
-                    │ GET  /                → web/ (index.html, app.js, estilos.css)   │
+                    │ GET  /                → web/ (index.html y alerta.html)          │
                     └──────────────────────────────┬──────────────────────────────────┘
                                                    │ fetch()
                     ┌──────────── navegador (web/) ▼──────────────────────────────────┐
@@ -95,12 +95,13 @@ app/
 ├── ejemplo_producto.py  ← ejemplo oficial de la plantilla (referencia)
 ├── salidas/             ← gfs_cache.npz, compartido.json y registros.csv (generados; no se versionan)
 └── web/
-    ├── index.html       ← una sola pantalla
+    ├── index.html       ← portada del proyecto (lo primero que se abre; acerca.css, acerca.js)
+    ├── alerta.html      ← la alerta: una sola pantalla (mapa + panel)
+    ├── img/             ← capturas del producto y fondo satelital de la portada
     ├── app.js           ← estado, llamadas a la API, priorización, recomendación, detalle, WhatsApp
     ├── datos_ejemplo.js ← datos SINTÉTICOS con el formato del contrato (la interfaz avisa "DATOS DE EJEMPLO")
     ├── mapa.js          ← Leaflet: celdas, comparación con GFS, foco y abanico de viento
     ├── estilos.css      ← paleta y tipografía
-    ├── acerca.html      ← página del proyecto (acerca.css, acerca.js: figura 27 km vs 3 km con datos_demo.js)
     ├── datos_demo.js    ← caso real de marzo de 2024 (lo genera generar_demo.py)
     ├── sw.js            ← modo sin conexión: guarda la app y el último pronóstico
     ├── manifest.webmanifest, icono.svg ← para instalarla en el celular
@@ -209,7 +210,7 @@ Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel latera
 
 **Identidad visual:** verde oscuro de marca (`#123a26`) solo en la barra y los controles activos; el resto, superficies claras para que el mapa y el riesgo resalten. Riesgo con una rampa ordinal de un solo tono (`#f29d4b` bajo, `#d9622b` medio, `#a13a17` alto), siempre acompañada de la palabra. Tipografía Inter (licencia OFL, en `web/vendor/fuentes/`, funciona sin internet) e íconos SVG propios en línea.
 
-**Página del proyecto (`web/acerca.html`):** para el jurado y para quien llega por primera vez. Problema, por qué 3 km (36 %), cómo funciona, resultados y límites, equipo y cómo correrlo. La figura 27 km vs 3 km se dibuja con la data real del caso de marzo de 2024 (`datos_demo.js`) sobre el relieve del DEM. Enlazada desde la barra ("El proyecto") y desde la bienvenida. El puntaje de Kaggle está escrito en la sección "Modelo y resultados": actualizarlo si cambia el envío final.
+**Portada (`web/index.html`, lo primero que se abre en `/`):** para el jurado y para quien llega por primera vez. Arriba, sobre una imagen satelital de Áncash, la app en una laptop y un celular (capturas reales del caso de marzo de 2024, en `web/img/`), el mensaje principal y un botón grande "Abrir la alerta de hoy" (lleva a `alerta.html`) junto a "Ver el caso real". Debajo: problema, por qué 3 km (36 %), cómo funciona, resultados y límites, equipo y cómo correrlo. La figura 27 km vs 3 km se dibuja con la data real del caso de marzo de 2024 (`datos_demo.js`) sobre el relieve del DEM. La alerta enlaza de vuelta desde la barra ("El proyecto") y desde la bienvenida. Para rehacer las capturas tras un cambio visual, abrir `alerta.html?caso=demo` y guardar pantallas de 1440×900 (escritorio) y 390×844 (celular). El puntaje de Kaggle está escrito en la sección "Modelo y resultados": actualizarlo si cambia el envío final.
 
 **Sin conexión (`web/sw.js`, `manifest.webmanifest`):** con servidor, el navegador guarda la app y el último pronóstico. Todo pide primero a la red (con conexión nunca se ve una versión vieja); sin red se abre con lo guardado, la barra dice "guardado en el teléfono (sin conexión)" y un aviso explica que lo nuevo no se guardará hasta tener señal. El mapa base satelital no se guarda. En el celular se puede instalar como app ("Añadir a pantalla de inicio").
 
@@ -229,36 +230,19 @@ Fuera del alcance: órdenes de sí/no, lluvia o radiación presentadas como sali
 # desde la raíz del repo
 pip install -r requirements.txt
 python app/servidor.py            # o: uvicorn app.servidor:app --port 8000
-# abrir http://localhost:8000  (el primer pronóstico tarda unos segundos: descarga ~221 puntos)
+# abrir http://localhost:8000  → portada; botón "Abrir la alerta de hoy" (o directo: http://localhost:8000/alerta.html)
+# el primer pronóstico tarda unos segundos: descarga ~221 puntos
 ```
 
 - Sin internet, o si Open-Meteo falla, usa `app/salidas/gfs_cache.npz` (si existe) y lo indica en la barra. Sin caché y sin internet, la interfaz cae a los datos de ejemplo con su aviso.
-- **Caso real para la demostración:** `http://localhost:8000/?caso=demo` (o el enlace "Caso real (mar 2024)" de la barra). 5 días de la data oficial: la capa de 3 km es la referencia WRF (con `python app/generar_demo.py --modelo`, la salida del modelo) y la de 27 km, el GFS de esos días. Lo que se agregue en ese modo se guarda aparte, en el navegador. Regenerarlo requiere `data/train.npz`.
-- **Ver solo el diseño, sin servidor:** abrir `app/web/index.html` en el navegador. Sin `/api/pronostico`, la interfaz usa `datos_ejemplo.js` y muestra el aviso "DATOS DE EJEMPLO". Para regenerarlo: `python app/generar_ejemplo.py`.
+- **Caso real para la demostración:** `http://localhost:8000/alerta.html?caso=demo` (o el enlace "Caso real (mar 2024)" de la barra). 5 días de la data oficial: la capa de 3 km es la referencia WRF (con `python app/generar_demo.py --modelo`, la salida del modelo) y la de 27 km, el GFS de esos días. Lo que se agregue en ese modo se guarda aparte, en el navegador. Regenerarlo requiere `data/train.npz`.
+- **Ver solo el diseño, sin servidor:** abrir `app/web/alerta.html` en el navegador. Sin `/api/pronostico`, la interfaz usa `datos_ejemplo.js` y muestra el aviso "DATOS DE EJEMPLO". Para regenerarlo: `python app/generar_ejemplo.py`.
 - Para ver el pronóstico en consola (sin servidor): `python app/pronostico.py`. Para forzar una descarga nueva, borrar `app/salidas/gfs_cache.npz`.
 - No necesita la carpeta `data/`: la grilla viene en `grilla.json`. Los pesos se leen de `models/`.
 
 ## 7. Despliegue
 
-1. **Local** (obligatorio y suficiente según las Bases): sección 6.
-2. **Hugging Face Spaces con Docker (CPU gratis):** el `Dockerfile` de la raíz instala solo lo que usa la app (torch para CPU) y corre `python app/servidor.py` en el puerto 7860.
-   ```bash
-   # probarlo en local
-   docker build -t roya3k .
-   docker run -p 7860:7860 roya3k        # abrir http://localhost:7860
-   ```
-   Para publicarlo: crear un Space nuevo de tipo **Docker** en huggingface.co, y subir a ese Space `Dockerfile`, `.dockerignore`, `app/` y `models/`. El `README.md` del Space necesita esta cabecera:
-   ```yaml
-   ---
-   title: Roya 3K
-   sdk: docker
-   app_port: 7860
-   ---
-   ```
-   El disco del Space se borra al reiniciarse: las parcelas y reportes compartidos (`app/salidas/compartido.json`) no duran entre reinicios. Para la demo basta; para uso real haría falta un almacenamiento persistente.
-3. Alternativa: Render u otro servicio con plan gratuito para contenedores, con el mismo `Dockerfile` (se suspende si nadie lo usa; el primer acceso tarda).
-
-Si se despliega, mantenerlo en línea es responsabilidad del equipo y no hay extensiones de plazo. La demo debe poder hacerse en local con la caché.
+No es obligatorio (Bases: el producto puede correr en local si se reproduce siguiendo el README). La forma oficial de probarlo es la sección 6. Si el equipo decide publicarlo (por ejemplo en Hugging Face Spaces o Render), mantenerlo en línea es su responsabilidad y no hay extensiones de plazo; para la final, llevar la versión local con la caché del GFS como respaldo.
 
 ## 8. Convenciones
 

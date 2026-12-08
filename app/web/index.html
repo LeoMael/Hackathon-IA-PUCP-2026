@@ -3,172 +3,172 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Roya 3K · Alerta de roya en trigo y cebada a 3 km</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect width=%2224%22 height=%2224%22 rx=%226%22 fill=%22%23123a26%22/%3E%3Cpath d=%22M12 20V9%22 stroke=%22%23fff%22 stroke-width=%221.8%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M12 13c-2.5 0-4-1.5-4-4 2.5 0 4 1.5 4 4zm0 0c2.5 0 4-1.5 4-4-2.5 0-4 1.5-4 4z%22 fill=%22%23f29d4b%22/%3E%3C/svg%3E">
+  <title>Roya 3K · el proyecto</title>
+  <meta name="description" content="Alerta de roya amarilla para trigo y cebada en Áncash con el clima a 3 km. Equipo AlpaCoin, Hackathon IA PUCP 2026.">
   <meta name="theme-color" content="#123a26">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="apple-touch-icon" href="icono.svg">
-  <link rel="stylesheet" href="vendor/leaflet.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23123a26'/%3E%3Cpath d='M12 20V9' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zm0-4c3 0 5-2 5-5-3 0-5 2-5 5zm0 8c3 0 5-2 5-5-3 0-5 2-5 5z' fill='white'/%3E%3C/svg%3E">
   <link rel="preload" href="vendor/fuentes/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="estilos.css">
+  <link rel="stylesheet" href="acerca.css">
 </head>
-<body>
-  <div class="cargando" id="cargando" role="status" aria-live="polite">
-    <div class="cargando-caja">
-      <span class="giro" aria-hidden="true"></span>
-      <p><b>Descargando el pronóstico de hoy…</b></p>
-      <p class="ayuda">La primera vez tarda unos segundos: se baja el pronóstico global y se calcula el clima a 3 km.</p>
-    </div>
-  </div>
-  <div class="avisos" id="avisos" aria-live="polite"></div>
-  <div class="globo" id="globo" role="tooltip" hidden></div>
-  <header class="barra">
-    <div class="marca">
-      <span class="logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 22V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zm0-4c3 0 5-2 5-5-3 0-5 2-5 5zm0 8c3 0 5-2 5-5-3 0-5 2-5 5zm0 0c-3 0-5-2-5-5 3 0 5 2 5 5z" fill="currentColor"/></svg>
-      </span>
-      <div>
-        <strong>Roya 3K <span class="sub">Alerta de roya amarilla · trigo y cebada · Áncash</span></strong>
-        <div class="emision" id="emision" title="Hora de emisión del pronóstico GFS (hora de Lima)">—</div>
+<body class="acerca">
+  <header class="portada">
+    <nav class="portada-nav">
+      <a class="marca" href="./">
+        <span class="logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 22V9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 13c-3 0-5-2-5-5 3 0 5 2 5 5zm0-4c3 0 5-2 5-5-3 0-5 2-5 5zm0 8c3 0 5-2 5-5-3 0-5 2-5 5zm0 0c-3 0-5-2-5-5 3 0 5 2 5 5z" fill="currentColor"/></svg>
+        </span>
+        <strong>Roya 3K</strong>
+      </a>
+      <div class="portada-enlaces">
+        <a href="#problema">El problema</a>
+        <a href="#como">Cómo funciona</a>
+        <a href="#resultados">Resultados</a>
+        <a href="#equipo">Equipo</a>
+        <a class="boton" href="alerta.html">Abrir la alerta</a>
+      </div>
+    </nav>
+
+    <div class="portada-cuerpo">
+      <div class="dispositivos" aria-hidden="true">
+        <div class="laptop">
+          <div class="laptop-pantalla"><img src="img/app-escritorio.jpg" alt="" width="1440" height="900"></div>
+          <div class="laptop-base"></div>
+        </div>
+        <div class="telefono"><img src="img/app-movil.jpg" alt="" width="390" height="844"></div>
+      </div>
+
+      <div class="portada-texto">
+        <p class="sobre">Hackathon IA PUCP 2026 · Equipo AlpaCoin</p>
+        <h1>Saber qué chacras revisar <span>antes</span> de que aparezca la roya.</h1>
+        <p class="bajada">Roya 3K convierte el pronóstico global en clima a 3 km para los valles de Áncash y avisa qué parcelas de trigo y cebada tendrán, esta semana, el frío húmedo que necesita la roya amarilla.</p>
+        <div class="portada-botones">
+          <a class="boton enorme" href="alerta.html">
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+            Abrir la alerta de hoy
+          </a>
+          <a class="boton grande claro" href="alerta.html?caso=demo">Ver el caso real (marzo 2024)</a>
+        </div>
+        <p class="portada-dato"><b>36 %</b> de los días, el pronóstico global lleva a otra decisión que el clima a 3 km.</p>
+        <p class="nota-modelo" id="nota-modelo" hidden></p>
       </div>
     </div>
-
-    <div class="controles">
-      <label class="control">Horizonte
-        <select id="horizonte"></select>
-      </label>
-      <label class="control">Cultivo
-        <select id="filtro-cultivo">
-          <option value="todos">Trigo y cebada</option>
-          <option value="trigo">Trigo</option>
-          <option value="cebada">Cebada</option>
-        </select>
-      </label>
-      <a class="enlace" id="enlace-caso" href="?caso=demo">Caso real (mar 2024)</a>
-      <button class="enlace" id="abrir-bienvenida" type="button">Cómo funciona</button>
-      <a class="enlace" href="acerca.html">El proyecto</a>
-      <button class="enlace" id="abrir-validacion" type="button">Validación y límites</button>
-    </div>
+    <p class="credito-imagen">Imágenes satelitales © Esri, Maxar, Earthstar Geographics</p>
   </header>
 
-  <div class="aviso-ejemplo" id="aviso-ejemplo" hidden>
-    <strong>DATOS DE EJEMPLO.</strong> El modelo todavía no está conectado: los valores son sintéticos y sirven solo para revisar el diseño. No son un pronóstico.
-  </div>
-
-  <main class="layout">
-    <section class="panel-mapa" aria-label="Mapa de riesgo">
-      <div id="mapa"></div>
-      <div class="mapa-barra">
-        <div class="segmentado vista" role="group" aria-label="Qué muestra el mapa">
-          <button type="button" class="activo" data-fuente="3km">Modelo 3 km</button>
-          <button type="button" data-fuente="gfs" title="Pronóstico global GFS, celdas de 27 km, sin nuestro modelo">Global 27 km</button>
-          <button type="button" data-fuente="comparar" title="Global a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
+  <main>
+    <section id="problema" class="seccion">
+      <div class="seccion-cab">
+        <p class="sobre">El problema</p>
+        <h2>La roya amarilla depende de un clima que el pronóstico global no ve</h2>
+      </div>
+      <div class="columnas">
+        <div>
+          <p>La roya amarilla (<i>Puccinia striiformis</i>) ataca al trigo y la cebada. Infecta las hojas cuando hay <b>varias horas seguidas de humedad muy alta y clima fresco</b>, y sus esporas viajan con el viento hacia las chacras vecinas. Si se detecta tarde, el daño ya está hecho.</p>
+          <p>En Áncash esos cultivos están entre los <b>2&nbsp;800 y 3&nbsp;900 m</b>, en laderas y valles estrechos. El pronóstico global (GFS) tiene celdas de unos <b>27 km</b>: en una sola celda caben un nevado, una quebrada y el fondo del valle. La humedad y la temperatura de la chacra quedan promediadas con las de lugares muy distintos.</p>
         </div>
-        <div class="linea-tiempo" role="group" aria-label="Período que muestra el mapa">
-          <button type="button" class="reproducir" id="reproducir" aria-label="Recorrer los días en el mapa" title="Recorrer los días"></button>
-          <div class="dias-mapa" id="selector-dias"></div>
+        <div class="cifras">
+          <div class="cifra destacada"><b>36 %</b><span>de los días-celda cambia la decisión si se usa el clima a 3 km en vez del global</span></div>
+          <div class="cifra"><b>22,1 %</b><span>el global no avisa, pero a 3 km hay clima favorable</span></div>
+          <div class="cifra"><b>13,9 %</b><span>el global da falsa alarma</span></div>
+          <p class="fuente-cifra">Data oficial del reto, febrero a junio de 2024, celdas entre 2&nbsp;800 y 3&nbsp;900 m, regla de 6 h o más con humedad ≥ 90 % y 5–15 °C. Con la referencia WRF hay clima favorable en el 28,4 % de los días-celda; con el GFS, en el 20,3 %.</p>
         </div>
       </div>
-      <div class="leyenda" id="leyenda"></div>
-      <div class="foco-info" id="foco-info" hidden></div>
+      <div class="por-que-3km">
+        <div><h3>El mismo caso visto con 27 km y con 3 km</h3><p>Con celdas de 27 km el riesgo cae en manchas grandes que no siguen los valles. A 3 km aparece donde están las chacras: en las laderas entre 2&nbsp;800 y 3&nbsp;900 m. Cada cuadro de la derecha es una celda de 3 × 3 km.</p><a class="boton" href="alerta.html?caso=demo">Explorarlo en el mapa</a></div>
+      <figure class="comparacion">
+        <div class="comparacion-mapas">
+          <div><canvas id="fig-gfs" width="175" height="350" aria-label="Riesgo con el pronóstico global de 27 km"></canvas><b>Global · 27 km</b><small id="fig-gfs-dato"></small></div>
+          <div><canvas id="fig-3km" width="175" height="350" aria-label="Riesgo con el clima a 3 km"></canvas><b>Roya 3K · 3 km</b><small id="fig-3km-dato"></small></div>
+        </div>
+        <figcaption>
+          <span class="escala-mini"><i class="n1"></i>Bajo <i class="n2"></i>Medio <i class="n3"></i>Alto</span>
+          Mismo día, misma regla, dos fuentes de clima: riesgo de roya para 72 h desde el 14 de marzo de 2024, en la franja de 2&nbsp;800 a 3&nbsp;900 m (data oficial del reto: GFS de esos días y referencia WRF a 3 km).
+        </figcaption>
+      </figure>
+      </div>
     </section>
 
-    <aside class="panel-lateral">
-      <section class="indicadores" id="indicadores" aria-label="Resumen"></section>
-      <section class="tarjeta tarjeta-accion" id="resumen"></section>
-      <section class="tarjeta">
-        <div class="lista-cab">
-          <h3>Parcelas <span class="cuenta" id="lista-cuenta"></span></h3>
-          <span class="ayuda">por prioridad · riesgo <button type="button" class="info" data-info="riesgo" aria-label="Qué significa el riesgo">?</button> · global <button type="button" class="info" data-info="global" aria-label="Qué es el pronóstico global">?</button></span>
-        </div>
-        <div class="lista" id="lista"></div>
-        <p class="ayuda">Toque una parcela para ver el detalle, o cualquier punto del mapa para ver su pronóstico, añadir una parcela o reportar roya. <span id="estado-compartido"></span></p>
-      </section>
+    <section id="como" class="seccion">
+      <div class="seccion-cab">
+        <p class="sobre">Cómo funciona</p>
+        <h2>Del pronóstico global a una lista de chacras para revisar</h2>
+      </div>
+      <ol class="pasos">
+        <li><span class="paso-n">1</span><b>Pronóstico global</b>El GFS de hoy (Open-Meteo), cada hora para los próximos días: humedad, temperatura y viento sobre una grilla de 17 × 13 puntos.</li>
+        <li><span class="paso-n">2</span><b>Nuestro modelo a 3 km</b>El modelo de downscaling del equipo, entrenado con la referencia WRF del reto, lo lleva a 70 × 35 celdas de 3 km.</li>
+        <li><span class="paso-n">3</span><b>Riesgo por parcela</b>Cuenta las horas seguidas con humedad ≥ 90 % y 5 a 15 °C, y da un nivel (bajo, medio, alto) por día y por parcela.</li>
+        <li><span class="paso-n">4</span><b>Acción</b>Qué chacras revisar primero, desde qué día, y cuáles quedan viento abajo de una roya ya reportada. Aviso listo para WhatsApp.</li>
+      </ol>
 
-      <section class="tarjeta" id="detalle" hidden></section>
-    </aside>
+      <div class="funciones">
+        <div class="funcion"><h3>Qué hacer, primero</h3><p>Una tarjeta con lo urgente: roya en campo, parcelas viento abajo y a quién revisar, en orden.</p></div>
+        <div class="funcion"><h3>Mapa a 3 km</h3><p>Cada cuadro es una celda de 3 × 3 km. Se puede comparar lado a lado con el global y recorrer los días.</p></div>
+        <div class="funcion"><h3>Reportes y viento</h3><p>Quien ve roya la marca en el mapa. Con el viento de las próximas 48 h se avisa a las parcelas hasta 15 km viento abajo.</p></div>
+        <div class="funcion"><h3>Para el técnico de campo</h3><p>Verificación en tres clics, aviso de WhatsApp de menos de 1&nbsp;KB, botón de ubicación y funciona en celular.</p></div>
+        <div class="funcion"><h3>Compartido por el equipo</h3><p>Parcelas y reportes se guardan en el servidor: lo que marca uno lo ve el resto.</p></div>
+        <div class="funcion"><h3>Sin internet</h3><p>Guarda el último pronóstico. En una zona sin señal se abre igual y dice de cuándo es.</p></div>
+      </div>
+    </section>
+
+    <section id="resultados" class="seccion">
+      <div class="seccion-cab">
+        <p class="sobre">Modelo y resultados</p>
+        <h2>El mismo modelo que compite en Kaggle</h2>
+      </div>
+      <div class="columnas">
+        <div>
+          <p>El núcleo del producto es el modelo de downscaling del equipo: GFS de 27 km a WRF de 3 km para humedad relativa, temperatura y las dos componentes del viento. La app carga <b>los mismos pesos</b> de la submission final; en la ventana de validación se ven el archivo y su huella SHA-256.</p>
+          <p>El riesgo usa el error del modelo: cuando la humedad está a menos de 8,5 % del umbral (el error típico de humedad), la parcela queda como <b>“revisar campo”</b> en vez de dar una orden. La dirección del viento solo se usa con 3 m/s o más.</p>
+        </div>
+        <div class="cifras">
+          <div class="cifra destacada"><b>0,51764</b><span>mejor puntaje público en Kaggle (envío Y11: E250 + U-Net)</span></div>
+          <div class="cifra"><b>17 × 13 → 70 × 35</b><span>de la grilla global a la de 3 km, cada hora</span></div>
+          <div class="cifra"><b>~221</b><span>consultas a Open-Meteo por pronóstico, una vez cada 3 h, nunca por usuario</span></div>
+        </div>
+      </div>
+
+      <div class="limites">
+        <h3>Lo que no hace</h3>
+        <ul>
+          <li>No diagnostica: indica clima favorable para la roya. La confirmación es mirar las hojas.</li>
+          <li>No usa lluvia ni radiación, porque el modelo no las predice.</li>
+          <li>No da órdenes de aplicar ni recomienda productos: ordena qué revisar primero.</li>
+          <li>Los umbrales de la regla son provisionales hasta contrastarlos con especialistas.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="equipo" class="seccion">
+      <div class="seccion-cab">
+        <p class="sobre">Equipo</p>
+        <h2>AlpaCoin</h2>
+      </div>
+      <ul class="equipo">
+        <li><a href="https://github.com/LeoMael" rel="noopener">@LeoMael</a></li>
+        <li><a href="https://github.com/ForLess01" rel="noopener">@ForLess01</a></li>
+        <li><a href="https://github.com/Miguel7293" rel="noopener">@Miguel7293</a></li>
+        <li><a href="https://github.com/YoelCanaza" rel="noopener">@YoelCanaza</a></li>
+      </ul>
+      <div class="correr">
+        <h3>Correrlo en local</h3>
+        <pre>pip install -r requirements.txt
+python app/servidor.py
+# abrir http://localhost:8000</pre>
+        <p>Datos: GFS en vivo de Open-Meteo; data oficial del reto (DSC PUCP × Grupo IA-PUCP) para entrenar y para el caso de marzo de 2024. Mapa base © Esri. Tipografía Inter (OFL).</p>
+      </div>
+    </section>
+
+    <section class="cierre">
+      <h2>¿Listo para verlo?</h2>
+      <div class="portada-botones">
+        <a class="boton grande" href="alerta.html">Abrir la alerta de hoy</a>
+        <a class="boton grande claro" href="alerta.html?caso=demo">Ver el caso real (marzo 2024)</a>
+      </div>
+    </section>
   </main>
 
-  <dialog id="dlg-bienvenida" class="dialogo bienvenida">
-    <form method="dialog" class="dialogo-cab"><h2>Roya 3K</h2><button aria-label="Cerrar">✕</button></form>
-    <p class="lema">Alerta de roya amarilla para trigo y cebada en Áncash, con el clima a 3 km de detalle. Para técnicos agrarios y cooperativas.</p>
-    <ol class="flujo">
-      <li><b>Pronóstico global</b><span>GFS, 4 veces al día. Celdas de 27 km: no distingue un valle de la ladera de al lado.</span></li>
-      <li><b>Nuestro modelo de IA</b><span>Lo lleva a 3 km con el relieve de la Cordillera Blanca: humedad, temperatura y viento, hora a hora.</span></li>
-      <li><b>Riesgo por parcela y día</b><span>Cuenta las horas seguidas de humedad muy alta y clima fresco, que favorecen a la roya.</span></li>
-      <li><b>Acción en campo</b><span>Qué parcela revisar primero, aviso por WhatsApp y reportes de roya que alertan a las parcelas viento abajo.</span></li>
-    </ol>
-    <div class="dato-clave"><b>36 %</b><span>de los días, el pronóstico global lleva a una decisión distinta que el clima a 3 km.<small>Referencia WRF de la data oficial, feb–jun 2024, zona de cereales (2 800–3 900 m). Detalle en "Validación y límites".</small></span></div>
-    <form method="dialog" class="acciones">
-      <button class="boton" value="empezar">Empezar</button>
-      <a class="boton secundario" id="bienvenida-caso" href="?caso=demo">Ver un caso real (marzo 2024)</a>
-      <a class="enlace" href="acerca.html">Conocer el proyecto →</a>
-    </form>
-  </dialog>
-
-  <dialog id="dlg-confirmar" class="dialogo dialogo-chico">
-    <p id="confirmar-texto"></p>
-    <form method="dialog" class="acciones">
-      <button class="boton secundario" value="no">Cancelar</button>
-      <button class="boton peligro" value="si" id="confirmar-si">Quitar</button>
-    </form>
-  </dialog>
-
-  <dialog id="dlg-validacion" class="dialogo">
-    <form method="dialog" class="dialogo-cab"><h2>Validación y límites</h2><button aria-label="Cerrar">✕</button></form>
-    <div id="validacion-cuerpo"></div>
-  </dialog>
-
-  <dialog id="dlg-whatsapp" class="dialogo">
-    <form method="dialog" class="dialogo-cab"><h2>Aviso por WhatsApp</h2><button aria-label="Cerrar">✕</button></form>
-    <div class="control-fila">
-      <label class="control">Idioma
-        <select id="wa-idioma">
-          <option value="es">Castellano</option>
-          <option value="qu" disabled>Quechua (plantilla en revisión)</option>
-        </select>
-      </label>
-    </div>
-    <pre class="wa-texto" id="wa-texto"></pre>
-    <p class="ayuda" id="wa-tamano"></p>
-    <div class="acciones">
-      <button type="button" class="boton secundario" id="wa-copiar">Copiar texto</button>
-      <a class="boton" id="wa-abrir" target="_blank" rel="noopener">Abrir WhatsApp</a>
-    </div>
-  </dialog>
-
-  <dialog id="dlg-parcela" class="dialogo">
-    <form method="dialog" class="dialogo-cab"><h2>Añadir parcela</h2><button aria-label="Cerrar">✕</button></form>
-    <form id="form-parcela" class="formulario">
-      <p class="ayuda" id="np-celda"></p>
-      <label class="control">Nombre <input id="np-nombre" required maxlength="60" placeholder="Ej.: Chacra de la familia Quispe"></label>
-      <label class="control">Cultivo
-        <select id="np-cultivo"><option value="trigo">Trigo</option><option value="cebada">Cebada</option></select>
-      </label>
-      <label class="control">Etapa <select id="np-etapa"></select></label>
-      <div class="acciones"><button class="boton" type="submit">Añadir</button></div>
-    </form>
-  </dialog>
-
-  <dialog id="dlg-reporte" class="dialogo">
-    <form method="dialog" class="dialogo-cab"><h2>Reportar roya vista</h2><button aria-label="Cerrar">✕</button></form>
-    <form id="form-reporte" class="formulario">
-      <p class="ayuda" id="rep-lugar"></p>
-      <fieldset class="opciones-reporte">
-        <legend>¿Qué se vio en las hojas?</legend>
-        <label><input type="radio" name="rep-tipo" value="rayas" required> Rayas amarillas a lo largo de la hoja (síntoma)</label>
-        <label><input type="radio" name="rep-tipo" value="polvillo"> Polvillo amarillo-anaranjado que mancha el dedo (signo)</label>
-      </fieldset>
-      <label class="control">Nota (opcional) <input id="rep-nota" maxlength="140" placeholder="Ej.: varias plantas en el borde de la chacra"></label>
-      <p class="ayuda">El reporte se muestra a todo el equipo y se usa como foco: el viento de las próximas 48 h indica qué parcelas quedan viento abajo. Deja de contar a las 3 semanas.</p>
-      <div class="acciones"><button class="boton" type="submit">Reportar</button></div>
-    </form>
-  </dialog>
-
-  <script src="vendor/leaflet.js"></script>
-  <script src="vendor/chart.umd.min.js"></script>
-  <script src="datos_ejemplo.js"></script>
-  <script src="mapa.js"></script>
-  <script src="app.js"></script>
+  <script src="datos_demo.js"></script>
+  <script src="acerca.js"></script>
 </body>
 </html>

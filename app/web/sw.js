@@ -5,10 +5,10 @@
    - Lo que se envía (POST, PUT, DELETE) y el mapa base no se guardan. */
 const VERSION = "roya3k-v1";
 const APP = [
-  "./", "index.html", "estilos.css", "app.js", "mapa.js", "datos_ejemplo.js", "manifest.webmanifest",
-  "acerca.html", "acerca.css", "acerca.js",
+  "./", "index.html", "alerta.html", "estilos.css", "app.js", "mapa.js", "datos_ejemplo.js", "manifest.webmanifest",
+  "acerca.css", "acerca.js",
   "vendor/leaflet.js", "vendor/leaflet.css", "vendor/chart.umd.min.js", "datos_demo.js",
-  "vendor/fuentes/inter-latin.woff2", "icono.svg",
+  "vendor/fuentes/inter-latin.woff2", "icono.svg", "img/app-escritorio.jpg", "img/app-movil.jpg", "img/fondo-satelital.jpg",
 ];
 const API_GUARDADA = ["/api/pronostico", "/api/compartido", "/api/estado"];
 

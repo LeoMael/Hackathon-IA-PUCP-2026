@@ -3,7 +3,7 @@
   "short_name": "Roya 3K",
   "description": "Qué chacras de trigo y cebada revisar esta semana en Áncash, con el clima a 3 km.",
   "lang": "es",
-  "start_url": "./",
+  "start_url": "alerta.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#eef2ec",
