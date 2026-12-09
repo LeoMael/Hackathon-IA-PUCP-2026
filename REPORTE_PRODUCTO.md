@@ -1,6 +1,6 @@
 # Reporte del producto · AlpaCoin
 
-**Integrantes:** @LeoMael, @ForLess01, @Miguel7293, @YoelCanaza
+**Integrantes:** Leo Mael Chacca Charca (@LeoMael), Rendo Alfonte Tarqui (@ForLess01), Miguel Angel Llusca Surco (@Miguel7293), Yoel Nhelio Canaza Chagua (@YoelCanaza)
 **Producto:** https://roya-3k.onrender.com (también se ejecuta en local: ver el [README](README.md#1-probar-el-producto))
 **Video pitch:** https://youtu.be/ScL7fLb-j1Y
 

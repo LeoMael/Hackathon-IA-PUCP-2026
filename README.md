@@ -17,10 +17,10 @@ El núcleo es nuestro modelo de **downscaling climático GFS ~27 km → WRF 3 km
 
 ## Equipo · AlpaCoin
 
-- [@LeoMael](https://github.com/LeoMael)
-- [@ForLess01](https://github.com/ForLess01)
-- [@Miguel7293](https://github.com/Miguel7293)
-- [@YoelCanaza](https://github.com/YoelCanaza)
+- Leo Mael Chacca Charca · [@LeoMael](https://github.com/LeoMael)
+- Rendo Alfonte Tarqui · [@ForLess01](https://github.com/ForLess01)
+- Miguel Angel Llusca Surco · [@Miguel7293](https://github.com/Miguel7293)
+- Yoel Nhelio Canaza Chagua · [@YoelCanaza](https://github.com/YoelCanaza)
 
 ---
 
