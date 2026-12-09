@@ -1,6 +1,6 @@
 /* Roya 3K · mapa (Leaflet): celdas de 3 km, comparación con GFS, parcelas y abanico de viento. */
 (function () {
-  const COLOR = { 1: "#f29d4b", 2: "#d9622b", 3: "#a13a17" };
+  const COLOR = { 1: "#f5b679", 2: "#d9622b", 3: "#a13a17" };
   const RGBA = { 0: [255, 255, 255, 34], 1: [242, 157, 75, 255], 2: [217, 98, 43, 255], 3: [161, 58, 23, 255] };
   const NOMBRE = ["Sin alerta", "Bajo", "Medio", "Alto"];
   const R_TIERRA = 6371;

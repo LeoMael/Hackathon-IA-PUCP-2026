@@ -22,12 +22,32 @@ La app funciona de punta a punta con el GFS de hoy (Open-Meteo), pero la capa de
 
 Probado con navegador automatizado (flujo completo con y sin servidor, celular, caso real, sin conexión): sin errores. Esas pruebas no están en el repo.
 
+### Agregado el 8 de diciembre, 20:45 (rama `feat/app-mvp-roya`)
+
+Lo que faltaba del MVP acordado (las 4 capas), adaptado a roya en trigo y cebada:
+- **Capa 2 · SENAMHI:** banner con avisos regionales vigentes, marcado "Fuente externa SENAMHI · no modelado a 3 km". Se cargan a mano en `app/avisos_senamhi.yaml` y se sirven en `GET /api/contexto`.
+- **Descenso brusco de temperatura** (alerta secundaria de la capa 1): etiqueta en la parcela, aviso en el detalle, línea en el WhatsApp y nota en la recomendación si la parcela está en encañado–espigado.
+- **Matriz de recomendación:** con clima medio o alto y sin roya en la hoja, "ventana preventiva"; si el técnico marcó lluvia o neblina, sugiere evaluar un preventivo en la franja de menos viento.
+
+Correcciones de la revisión de código:
+- el servidor ya no bloquea la API mientras baja el GFS (se refresca en segundo plano);
+- la pestaña se recarga sola cuando hay un pronóstico nuevo;
+- al borrar una parcela se borran sus reportes;
+- el registro CSV se escribe dentro del lock;
+- `compartido.json` dañado se respalda en vez de pisarse;
+- la caché antigua se avisa;
+- el service worker usa la copia guardada si el servidor responde 5xx;
+- el nombre del foco se escapa en la recomendación (XSS).
+
+Portada: ya no dice que la app carga los pesos finales mientras el modelo sea provisional, y el puntaje dice 0,52304. Diseño: tono "Bajo" más claro, mapa satelital atenuado, "72 H" corregido, en celular el encabezado es más compacto y "Qué hacer" va primero, y `aria-pressed` en la vista del mapa.
+
 ## 3. Qué falta para entregar hoy (por prioridad)
 
 - [ ] **Conectar el modelo real** (sección 4). Sin esto el producto no pasa el filtro "usa el modelo de Kaggle como núcleo".
 - [ ] **`REPORTE_PRODUCTO.md`** (raíz): sigue siendo la plantilla. 6 respuestas breves. Datos útiles: el 36 % (sección 6), el usuario (técnico agrario o extensionista que atiende chacras de trigo y cebada entre 2 800 y 3 900 m en Áncash), la decisión (qué chacras revisar primero esta semana y desde qué día), lo distinto (aviso viento abajo desde un reporte de roya, "revisar campo" cuando la humedad está dentro del error del modelo, comparación global vs 3 km en pantalla).
 - [ ] **`README.md` de la raíz**: reescribirlo para el producto. Hoy su sección 4 todavía manda a correr `ejemplo_producto.py`. Debe tener: qué hace Roya 3K y para quién, cómo correrlo (sección 5 de este archivo), **link al video** e **integrantes** (las Bases lo exigen).
-- [ ] **`requirements.txt` con versiones fijas** (hoy usa `>=`). Versiones probadas: `fastapi==0.165.2`, `uvicorn==0.56.0`, `pyyaml==6.0.4`; fijar las demás con `pip freeze` del entorno que se use.
+- [x] **Dependencias de la app con versiones fijas:** `app/requirements.txt` (solo numpy, scipy, requests, pyyaml, fastapi y uvicorn; sin torch).
+- [ ] **Desplegar en Render** con `render.yaml` (pasos en `README.md` §7). Hace falta una cuenta de Render con acceso al repo de GitHub.
 - [ ] **Video** (≤ 5 min, público): grabarlo **después** de conectar el modelo, para que no aparezca "MODELO PROVISIONAL". Yoel tiene el guion (`GUION_VIDEO.md`, fuera del repo).
 - [ ] **Prueba desde un clon limpio** por alguien de fuera del equipo, siguiendo solo el README.
 - [ ] Registrar todo en el **formulario de entregables** antes de las 23:59.

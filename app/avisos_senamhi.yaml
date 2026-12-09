@@ -1,0 +1,13 @@
+# Capa 2 · Contexto macro externo: avisos meteorológicos regionales vigentes de SENAMHI para Áncash.
+# Se cargan a mano desde https://www.senamhi.gob.pe/?p=avisos (el técnico o el equipo los copia).
+# NO entran al modelo ni al cálculo de riesgo: la app los muestra en un banner aparte,
+# etiquetado "Fuente externa SENAMHI · no modelado a 3 km", solo mientras están vigentes.
+#
+# Formato de cada aviso (fechas en hora de Lima):
+# - titulo: "Lluvias de moderada a fuerte intensidad en la sierra centro"
+#   nivel: naranja            # amarillo | naranja | rojo (como los publica SENAMHI)
+#   detalle: "Áncash, Huánuco y Pasco. Posible granizo sobre los 3 500 m."
+#   desde: 2026-12-09          # o 2026-12-09T06:00
+#   hasta: 2026-12-11          # o 2026-12-11T23:59
+#   url: "https://www.senamhi.gob.pe/?p=avisos"
+[]

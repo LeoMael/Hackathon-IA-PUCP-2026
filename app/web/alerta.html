@@ -45,8 +45,8 @@
         </select>
       </label>
       <a class="enlace" id="enlace-caso" href="?caso=demo">Caso real (mar 2024)</a>
-      <button class="enlace" id="abrir-bienvenida" type="button">Cómo funciona</button>
-      <a class="enlace" href="index.html">El proyecto</a>
+      <button class="enlace secundario-movil" id="abrir-bienvenida" type="button">Cómo funciona</button>
+      <a class="enlace secundario-movil" href="index.html">El proyecto</a>
       <button class="enlace" id="abrir-validacion" type="button">Validación y límites</button>
     </div>
   </header>
@@ -55,14 +55,16 @@
     <strong>DATOS DE EJEMPLO.</strong> El modelo todavía no está conectado: los valores son sintéticos y sirven solo para revisar el diseño. No son un pronóstico.
   </div>
 
+  <div class="aviso-senamhi" id="aviso-senamhi" role="note" hidden></div>
+
   <main class="layout">
     <section class="panel-mapa" aria-label="Mapa de riesgo">
       <div id="mapa"></div>
       <div class="mapa-barra">
         <div class="segmentado vista" role="group" aria-label="Qué muestra el mapa">
-          <button type="button" class="activo" data-fuente="3km">Modelo 3 km</button>
-          <button type="button" data-fuente="gfs" title="Pronóstico global GFS, celdas de 27 km, sin nuestro modelo">Global 27 km</button>
-          <button type="button" data-fuente="comparar" title="Global a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
+          <button type="button" class="activo" aria-pressed="true" data-fuente="3km">Modelo 3 km</button>
+          <button type="button" aria-pressed="false" data-fuente="gfs" title="Pronóstico global GFS, celdas de 27 km, sin nuestro modelo">Global 27 km</button>
+          <button type="button" aria-pressed="false" data-fuente="comparar" title="Global a la izquierda, 3 km a la derecha: arrastre el divisor">Comparar</button>
         </div>
         <div class="linea-tiempo" role="group" aria-label="Período que muestra el mapa">
           <button type="button" class="reproducir" id="reproducir" aria-label="Recorrer los días en el mapa" title="Recorrer los días"></button>

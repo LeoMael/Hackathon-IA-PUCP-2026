@@ -18,6 +18,7 @@
   const PERFIL_DEFECTO = {
     rh_min: 90, t_rango_c: [5, 15], rmse_rh: 8.5,
     viento_foco: { velocidad_min_ms: 3.0, horizonte_h: 48, abanico_grados: 30, alcance_km: 15 },
+    descenso_brusco: { caida_min_c: 4, horas_min_dia: 18 },
   };
   const CLAVE = "roya3k:";
 
@@ -275,6 +276,33 @@
     return { lista, horasPorParcela };
   }
 
+  /* Alerta secundaria (capa 1): descenso brusco de la temperatura a 2 m. Compara la mínima de cada día
+     con la del día anterior dentro del horizonte; los días con pocas horas pronosticadas no cuentan.
+     Es un aviso de estrés por frío: no mide helada en la hoja ni en el suelo. */
+  function descensos(p) {
+    if (!p.serie || !p.serie.t_c || !estado.datos.dias.length) return [];
+    const cfg = estado.perfil.descenso_brusco || PERFIL_DEFECTO.descenso_brusco;
+    const n = Math.min(estado.horizonte, p.serie.t_c.length);
+    const minimas = estado.datos.dias.map((d) => {
+      const fin = Math.min(d.fin, n - 1);
+      if (fin - d.inicio + 1 < cfg.horas_min_dia) return null;
+      return Math.min(...p.serie.t_c.slice(d.inicio, fin + 1));
+    });
+    const out = [];
+    for (let k = 1; k < minimas.length; k++) {
+      if (minimas[k] !== null && minimas[k - 1] !== null && minimas[k - 1] - minimas[k] >= cfg.caida_min_c)
+        out.push({ k, caida: minimas[k - 1] - minimas[k], minima: minimas[k] });
+    }
+    return out;
+  }
+  function textoDescenso(d) { return `${fmtSemanaLarga.format(fechaDia(d.k))}: la mínima baja ${d.caida.toFixed(0)} °C (hasta ${d.minima.toFixed(0)} °C)`; }
+
+  /* Primera franja diurna de viento bajo dentro del horizonte (para aplicar sin deriva, si se decide aplicar). */
+  function franjaCalma(p) {
+    const f = (p.franjas_calmas || []).find(([i]) => i < estado.horizonte);
+    return f ? `${fmtDiaHora.format(hora(f[0]))} a ${fmtHora.format(hora(f[1] + 1))}` : null;
+  }
+
   /* Días con riesgo medio o alto según el modelo 3 km. */
   function diasCriticos(p) { return (p.por_dia || []).map((d, k) => ({ ...d, k })).filter((d) => d.nivel_3km >= 2); }
 
@@ -297,11 +325,20 @@
     }
     if (climaAlto) {
       const dc = diasCriticos(p);
-      const motivo = p.horasFoco ? `el viento viene desde roya reportada en ${p.focoDesde} (${p.horasFoco} h en las próximas 48 h)`
+      const motivo = p.horasFoco ? `el viento viene desde roya reportada en ${esc(p.focoDesde)} (${p.horasFoco} h en las próximas 48 h)`
         : `clima favorable para la roya${dc.length ? " el " + dc.slice(0, 3).map((d) => fmtSemanaLarga.format(fechaDia(d.k))).join(", ") : ""}`;
-      return { texto: `Revisar primero esta parcela, sobre todo las hojas superiores: ${motivo}.`, clase: "n" + Math.max(p.nivel, 2) };
+      const calma = franjaCalma(p);
+      const lluvia = p.obs && p.obs.lluvia === "si";
+      const extra = lluvia
+        ? ` Como hubo lluvia o neblina, evalúe con su técnico un preventivo${calma ? ` en la franja de menos viento (${calma})` : ""}.`
+        : calma ? ` Si se decide aplicar, la franja de menos viento es ${calma}.` : "";
+      const frio = p.etapa === "encanado_espigado" && descensos(p).length ? "Ojo: descenso brusco de temperatura durante el espigado." : "";
+      return { texto: `Ventana preventiva: revise primero esta parcela, sobre todo las hojas superiores: ${motivo}.${extra}`,
+               clase: "n" + Math.max(p.nivel, 2), nota: frio };
     }
-    return { texto: "Vigilancia de rutina. No hace falta aplicar.", clase: "", nota: p.revisar ? "Nivel con incertidumbre por la humedad: conviene revisar en campo." : "" };
+    const frio = descensos(p).length ? `Descenso brusco de temperatura: ${textoDescenso(descensos(p)[0])}. Es un aviso de frío, no de roya.` : "";
+    return { texto: "Vigilancia de rutina. No hace falta aplicar: ahorre insumos.", clase: "",
+             nota: [p.revisar ? "Nivel con incertidumbre por la humedad: conviene revisar en campo." : "", frio].filter(Boolean).join(" ") };
   }
 
   function textoVentana(v, nivel) {
@@ -313,7 +350,7 @@
   /* ---------- render: barra, días, resumen y tabla ---------- */
   function renderBarra() {
     const d = estado.datos;
-    const fuente = estado.modo === "demo" ? "caso histórico (data oficial)" : estado.guardado ? "guardado en el teléfono (sin conexión)" : d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : "Open-Meteo en vivo";
+    const fuente = estado.modo === "demo" ? "caso histórico (data oficial)" : estado.guardado ? "guardado en el teléfono (sin conexión)" : d.ejemplo ? "ejemplo" : d.fuente === "cache" ? "caché (sin conexión a Open-Meteo)" : d.fuente === "cache_vieja" ? "caché antigua: incluye horas que ya pasaron" : "Open-Meteo en vivo";
     document.getElementById("emision").innerHTML = `Pronóstico desde <b>${fmtCompleto.format(fechaUTC(d.emision_utc))}</b> · fuente: ${fuente}`;
     const enlace = document.getElementById("enlace-caso");
     if (estado.modo === "demo") { enlace.textContent = "Volver al pronóstico de hoy"; enlace.href = location.pathname; }
@@ -464,6 +501,7 @@
         p.conRoya ? `<span class="etiqueta foco">${ic("rombo")}roya ${p.reporte ? "reportada" : "observada"}</span>` : "",
         p.horasFoco ? `<span class="etiqueta foco">${ic("viento")}viento de foco · ${p.horasFoco} h</span>` : "",
         p.revisar ? `<span class="etiqueta campo" title="${AYUDA.revisar}">revisar campo</span>` : "",
+        descensos(p).length ? `<span class="etiqueta frio" title="${esc(textoDescenso(descensos(p)[0]))}. Aviso de frío: no mide helada en la hoja.">${ic("termometro")}descenso de T · ${etiquetaDia(descensos(p)[0].k)}</span>` : "",
       ].join("");
       const sel = p.id === estado.seleccion && !estado.temporal;
       return `<button type="button" class="parcela n${p.nivel} ${sel ? "sel" : ""}" data-id="${esc(p.id)}" aria-pressed="${sel}">
@@ -541,7 +579,7 @@
       ${chip("termometro", `${Math.round(Math.min(...t))}–${Math.round(Math.max(...t))} °C`, "mín. y máx.")}
       ${chip("viento", `${Math.round(Math.max(...vel))} km/h`, "viento máx.")}
       ${chip("reloj", p.ventana && p.nivel ? `${p.ventana.horas} h` : "—", "racha favorable")}
-    </div>`;
+    </div>${descensos(p).length ? `<p class="aviso-frio">${ic("termometro")}<span><b>Descenso brusco de temperatura.</b> ${descensos(p).map(textoDescenso).join(" · ")}. Aviso de estrés por frío: el modelo no mide helada en la hoja ni en el suelo.</span></p>` : ""}`;
   }
 
   function cabeceraDetalle(p, titulo, meta) {
@@ -754,12 +792,15 @@
     }
     if (dc.length) lineas.push(`Días de más riesgo: ${dc.map((d) => fmtSemanaLarga.format(fechaDia(d.k))).join(", ")}.`);
     if (p.horasFoco) lineas.push(`Además, el viento viene desde roya reportada en ${p.focoDesde}.`);
+    const ds = descensos(p);
+    if (ds.length) lineas.push(`Además, se espera un descenso brusco de temperatura el ${fmtSemanaLarga.format(fechaDia(ds[0].k))} (mínima de ${ds[0].minima.toFixed(0)} °C).`);
     lineas.push("Revise las hojas: rayas amarillas a lo largo de la hoja, o polvillo amarillo que mancha el dedo. Si encuentra roya, avise a su técnico.");
     if (p.etapa === "llenado_madurez") {
       lineas.push("Su cultivo ya está llenando grano: no conviene aplicar ahora.");
     } else if ((p.nivel >= 2 || p.horasFoco) && p.franjas_calmas && p.franjas_calmas.length) {
       const [a, b] = p.franjas_calmas.find(([i]) => i < estado.horizonte) || p.franjas_calmas[0];
-      lineas.push(`Si su técnico le indica aplicar, la hora con menos viento es el ${fmtDiaHora.format(hora(a))} a ${fmtHora.format(hora(b + 1))}.`);
+      const lluvia = p.obs && p.obs.lluvia === "si" ? "Como hubo lluvia o neblina, consulte a su técnico si conviene un preventivo. " : "";
+      lineas.push(`${lluvia}Si su técnico le indica aplicar, la hora con menos viento es el ${fmtDiaHora.format(hora(a))} a ${fmtHora.format(hora(b + 1))}.`);
     }
     lineas.push("Este aviso es solo por el clima: no confirma la enfermedad.");
     return lineas.join("\n");
@@ -993,6 +1034,20 @@
     }
   }
 
+  /* Capa 2 · contexto macro: avisos regionales vigentes de SENAMHI (fuente externa, no modelada a 3 km). */
+  async function contextoSenamhi() {
+    if (!estado.servidor) return;
+    let avisos = [];
+    try { avisos = (await api("GET", "/api/contexto")).avisos || []; } catch { return; }
+    const el = document.getElementById("aviso-senamhi");
+    if (!avisos.length) { el.hidden = true; return; }
+    el.innerHTML = `<span class="fuente-ext">Fuente externa SENAMHI · no modelado a 3 km</span>` + avisos.map((a) =>
+      `<span class="senamhi-aviso ${esc(a.nivel)}"><b>${esc(a.titulo)}</b>${a.detalle ? ` · ${esc(a.detalle)}` : ""}` +
+      ` <small>hasta ${fmtCompleto.format(new Date(a.hasta))}</small>` +
+      (a.url && /^https:\/\//.test(a.url) ? ` <a href="${esc(a.url)}" target="_blank" rel="noopener">ver aviso</a>` : "") + `</span>`).join("");
+    el.hidden = false;
+  }
+
   /* Cada minuto trae lo que agregó el resto del equipo (solo si cambió y no hay un diálogo abierto). */
   function sincronizar() {
     if (!estado.servidor) return;
@@ -1000,6 +1055,8 @@
       if (document.querySelector("dialog[open]") || document.hidden) return;
       const antes = JSON.stringify(estado.compartido);
       try { await almacen.cargar(); } catch { return; }
+      // el servidor ya tiene un pronóstico nuevo: las series compartidas vienen con otras horas
+      if (estado.compartido.emision_utc && estado.compartido.emision_utc !== estado.datos.emision_utc) { location.reload(); return; }
       if (JSON.stringify(estado.compartido) !== antes) render();
     }, 60000);
   }
@@ -1027,13 +1084,14 @@
     if (!localStorage.getItem(CLAVE + "bienvenida") && estado.modo !== "demo") bienvenida.showModal();
     document.getElementById("reproducir").addEventListener("click", alternarRecorrido);
     document.querySelectorAll(".mapa-barra .vista button").forEach((b) => b.addEventListener("click", () => {
-      document.querySelectorAll(".mapa-barra .vista button").forEach((x) => x.classList.toggle("activo", x === b));
+      document.querySelectorAll(".mapa-barra .vista button").forEach((x) => { x.classList.toggle("activo", x === b); x.setAttribute("aria-pressed", x === b); });
       estado.fuente = b.dataset.fuente;
       render();
     }));
     estado.seleccion = vista().lista[0]?.id ?? null;
     render();
     sincronizar();
+    contextoSenamhi();
     cargando.classList.add("listo");
     setTimeout(() => cargando.remove(), 400);
     // en celular el aviso de arriba se muestra en dos líneas; tocarlo lo despliega

@@ -189,6 +189,25 @@ cebada_roya:
 - **Comparación con GFS:** la **misma función** sobre el GFS interpolado a 70×35. Así la app muestra cuántas parcelas cambian de nivel.
 - **Viento abajo desde un foco:** solo cuenta horas con velocidad ≥ 3 m/s, el doble del RMSE de viento (~1,5 m/s). Con menos viento, la dirección no es confiable. En la zona, el WRF supera 3 m/s en ~42 % de las horas.
 - **Franjas calmas:** horas de menos viento, como ventana sugerida si el productor decide aplicar.
+- **Descenso brusco de temperatura (alerta secundaria):** la mínima de un día baja al menos `descenso_brusco.caida_min_c` (4 °C) respecto de la del día anterior; solo se comparan días con 18 h o más de pronóstico. Se calcula en la interfaz con la T a 2 m de cada parcela y se muestra como etiqueta, en el detalle y en el WhatsApp. Es un aviso de estrés por frío (más sensible en encañado–espigado): **no mide helada en la hoja ni en el suelo**.
+
+### Las 4 capas de la decisión
+
+| Capa | Qué aporta | De dónde sale |
+|---|---|---|
+| 1 · Clima a 3 km | Riesgo de roya (4 niveles), viento para focos y franjas calmas, descenso brusco de T | Modelo (RH, T, U, V) |
+| 2 · Contexto SENAMHI | Banner con avisos regionales vigentes, etiquetado "Fuente externa SENAMHI · no modelado a 3 km" | `avisos_senamhi.yaml` (se carga a mano) vía `GET /api/contexto`; no entra al modelo ni al riesgo |
+| 3 · Etapa del cultivo | Prioridad (emergencia 1,0 · macollamiento 1,2 · encañado–espigado 1,5 · llenado–madurez 0) | El técnico la elige por parcela |
+| 4 · Verificación en campo | Lluvia o neblina, síntoma (rayas amarillas) o signo (polvillo), acción tomada | 3 clics en el detalle; se guarda en `salidas/registros.csv` |
+
+**Matriz de recomendación** (`recomendacion()` en `web/app.js`):
+
+| Clima 3 km | Etapa | Hoja | Recomendación |
+|---|---|---|---|
+| Sin alerta / Bajo | cualquiera | sin roya | Vigilancia de rutina; no hace falta aplicar (ahorrar insumos) |
+| Medio / Alto o viento desde un foco | emergencia a espigado | sin roya | Ventana preventiva: revisar primero; si hubo lluvia o neblina, evaluar un preventivo con el técnico en la franja de menos viento |
+| Medio / Alto o viento desde un foco | emergencia a espigado | con roya | Prioridad máxima: intervenir y avisar viento abajo |
+| cualquiera | llenado–madurez | con o sin roya | No conviene aplicar; priorizar la cosecha |
 
 **Evidencia en `train.npz`** (feb–jun 2024, 2 800–3 900 m, RH ≥ 90 % y 5–15 °C, día ≥ 6 h): WRF 28,4 % de celda-días con riesgo, GFS 20,3 %. **La decisión cambia en 36 % de los casos, en ambos sentidos**: el GFS omite el 22,1 % y da falsa alarma en el 13,9 %.
 
@@ -199,6 +218,7 @@ cebada_roya:
 Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel lateral (derecha). En escritorio la página ocupa justo la pantalla (el panel se desplaza por dentro); en celular, el mapa va arriba y el panel debajo.
 
 0. **Bienvenida** (primera visita y botón "Cómo funciona"): los 4 pasos GFS → modelo 3 km → riesgo → acción, y el dato clave del 36 %.
+1. **Banner SENAMHI** (solo si hay un aviso regional vigente en `avisos_senamhi.yaml`), separado del pronóstico y marcado como fuente externa.
 1. **Barra superior** (verde oscuro): marca, emisión del pronóstico en hora de Lima y fuente (en vivo, caché o caso histórico), horizonte (48 h / 72 h / 5 días), cultivo, enlaces "Caso real (mar 2024)", "Cómo funciona" y "Validación y límites" (este último incluye el enlace a los avisos de SENAMHI).
 2. **Mapa:** cada celda de 3 km es un cuadro nítido con una línea fina entre celdas, para que se vea la resolución; en la capa global las celdas iguales se juntan en sus bloques. Al pasar el mouse se marca la celda bajo el puntero. Una sola barra flotante arriba con la vista **Modelo 3 km / Global 27 km / Comparar** (lado a lado con un divisor que se arrastra) y la **línea de tiempo** (horizonte completo o un día; el botón ▶ recorre los días). Leyenda abajo a la derecha. Clic en cualquier punto → popup con "Ver pronóstico", "Añadir parcela" y "Reportar roya". Botón "Mi ubicación". Los reportes de roya se ven como rombos con su abanico de viento.
 3. **Indicadores** arriba del panel: parcelas a revisar, royas reportadas (21 días), día más crítico y % de la zona en alerta (frente al global).
@@ -208,7 +228,7 @@ Distribución: mapa satelital ocupando la mayor parte (izquierda) y panel latera
 7. **Modal "Validación y límites":** archivo y SHA-256 de los pesos, evidencia de la sección 4, límites (sin lluvia ni radiación; RMSE de RH ~8,5 % y de viento ~1,5 m/s; favorabilidad climática, no diagnóstico).
 8. **Aviso WhatsApp:** texto plano de menos de 1 KB, castellano (quechua solo con plantillas revisadas), mediante enlace `wa.me`.
 
-**Identidad visual:** verde oscuro de marca (`#123a26`) solo en la barra y los controles activos; el resto, superficies claras para que el mapa y el riesgo resalten. Riesgo con una rampa ordinal de un solo tono (`#f29d4b` bajo, `#d9622b` medio, `#a13a17` alto), siempre acompañada de la palabra. Tipografía Inter (licencia OFL, en `web/vendor/fuentes/`, funciona sin internet) e íconos SVG propios en línea.
+**Identidad visual:** verde oscuro de marca (`#123a26`) solo en la barra y los controles activos; el resto, superficies claras para que el mapa y el riesgo resalten. Riesgo con una rampa ordinal de un solo tono (`#f5b679` bajo, `#d9622b` medio, `#a13a17` alto), siempre acompañada de la palabra. Tipografía Inter (licencia OFL, en `web/vendor/fuentes/`, funciona sin internet) e íconos SVG propios en línea.
 
 **Portada (`web/index.html`, lo primero que se abre en `/`):** para el jurado y para quien llega por primera vez. Arriba, sobre una imagen satelital de Áncash, la app en una laptop y un celular (capturas reales del caso de marzo de 2024, en `web/img/`), el mensaje principal y un botón grande "Abrir la alerta de hoy" (lleva a `alerta.html`) junto a "Ver el caso real". Debajo: problema, por qué 3 km (36 %), cómo funciona, resultados y límites, equipo y cómo correrlo. La figura 27 km vs 3 km se dibuja con la data real del caso de marzo de 2024 (`datos_demo.js`) sobre el relieve del DEM. La alerta vuelve a la portada desde el logo y el nombre "Roya 3K", el enlace "El proyecto" y la bienvenida. Los enlaces usan `index.html` (no `./`) para que funcionen también abriendo los archivos sin servidor. El servidor manda `Cache-Control: no-cache` en los archivos de la interfaz: tras una actualización el navegador nunca muestra una página vieja. Para rehacer las capturas tras un cambio visual, abrir `alerta.html?caso=demo` y guardar pantallas de 1440×900 (escritorio) y 390×844 (celular). El puntaje de Kaggle está escrito en la sección "Modelo y resultados": actualizarlo si cambia el envío final.
 
@@ -228,7 +248,7 @@ Fuera del alcance: órdenes de sí/no, lluvia o radiación presentadas como sali
 
 ```bash
 # desde la raíz del repo
-pip install -r requirements.txt
+pip install -r app/requirements.txt   # solo la app (sin torch); el repo completo usa requirements.txt
 python app/servidor.py            # o: uvicorn app.servidor:app --port 8000
 # abrir http://localhost:8000  → portada; botón "Abrir la alerta de hoy" (o directo: http://localhost:8000/alerta.html)
 # el primer pronóstico tarda unos segundos: descarga ~221 puntos
@@ -242,7 +262,16 @@ python app/servidor.py            # o: uvicorn app.servidor:app --port 8000
 
 ## 7. Despliegue
 
-No es obligatorio (Bases: el producto puede correr en local si se reproduce siguiendo el README). La forma oficial de probarlo es la sección 6. Si el equipo decide publicarlo (por ejemplo en Hugging Face Spaces o Render), mantenerlo en línea es su responsabilidad y no hay extensiones de plazo; para la final, llevar la versión local con la caché del GFS como respaldo.
+No es obligatorio (Bases: el producto puede correr en local si se reproduce siguiendo el README). La forma oficial de probarlo es la sección 6. Mantenerlo en línea es responsabilidad del equipo y no hay extensiones de plazo; para la final, llevar también la versión local con la caché del GFS como respaldo.
+
+**Render (plan gratuito), con `render.yaml` en la raíz del repo:**
+1. En https://render.com, entrar con la cuenta de GitHub que tiene acceso al repo.
+2. **New + → Blueprint**, elegir el repo y la rama del producto. Render lee `render.yaml`: instala solo `app/requirements.txt` (sin torch) y corre `python app/servidor.py` con `HOST=0.0.0.0` y el `PORT` que asigna.
+3. En unos minutos queda una URL `https://roya-3k-….onrender.com` con HTTPS. `/api/estado` sirve como chequeo de salud.
+
+Límites del plan gratuito: el servicio se duerme tras 15 min sin visitas (la primera visita tarda ~1 min en despertar y otro poco en bajar el GFS); el disco no es permanente, así que **las parcelas y reportes del equipo (`app/salidas/`) se pierden al reiniciar** y vuelven las parcelas de demostración. Para la demo en vivo, abrir la URL unos minutos antes.
+
+**Avisos de SENAMHI en producción:** editar `app/avisos_senamhi.yaml` (formato en el mismo archivo), hacer commit y Render vuelve a desplegar solo.
 
 ## 8. Convenciones
 

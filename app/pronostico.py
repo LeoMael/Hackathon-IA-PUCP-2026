@@ -71,6 +71,8 @@ def obtener_gfs():
     desde = int(np.searchsorted(t, ahora))
     if len(t) - desde < HORIZONTES[0]:   # caché muy vieja: se usa entera antes que nada
         desde = 0
+        if fuente == "cache" and len(t) and t[0] < ahora:
+            fuente = "cache_vieja"           # la interfaz avisa que incluye horas que ya pasaron
     return X[desde:], t[desde:], fuente
 
 
@@ -140,7 +142,7 @@ def armar(horas, fino, grueso, *, emision_utc, fuente, modelo_info, ejemplo=Fals
         "grilla": {"lats": a_lista(g["lats"], 4), "lons": a_lista(g["lons"], 4),
                    "dem": np.round(g["dem"]).astype(int).tolist()},
         "perfil_cfg": {"rh_min": perfil["rh_min"], "t_rango_c": perfil["t_rango_c"], "rmse_rh": RMSE_RH,
-                       "viento_foco": perfil["viento_foco"]},
+                       "viento_foco": perfil["viento_foco"], "descenso_brusco": perfil.get("descenso_brusco")},
         "celdas": celdas, "parcelas": parcelas,
     }
 

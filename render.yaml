@@ -1,0 +1,16 @@
+# Despliegue en Render (https://render.com): New + > Blueprint > elegir este repo.
+# Un solo servicio web con Python: instala solo las dependencias de la app y levanta FastAPI.
+services:
+  - type: web
+    name: roya-3k
+    runtime: python
+    plan: free
+    region: oregon
+    buildCommand: pip install -r app/requirements.txt
+    startCommand: python app/servidor.py
+    healthCheckPath: /api/estado
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: HOST
+        value: 0.0.0.0

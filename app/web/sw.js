@@ -3,7 +3,7 @@
    - Pronóstico y datos compartidos (GET /api/...): primero la red; sin red, la última respuesta guardada,
      marcada con la cabecera X-Roya-Guardado para que la app avise que es un pronóstico guardado.
    - Lo que se envía (POST, PUT, DELETE) y el mapa base no se guardan. */
-const VERSION = "roya3k-v1";
+const VERSION = "roya3k-v2";
 const APP = [
   "./", "index.html", "alerta.html", "estilos.css", "app.js", "mapa.js", "datos_ejemplo.js", "manifest.webmanifest",
   "acerca.css", "acerca.js",
@@ -28,7 +28,8 @@ async function redPrimero(req, marcar) {
   const clave = req.url.split("?")[0];
   try {
     const r = await fetch(req);
-    if (r.ok) cache.put(clave, r.clone());
+    if (r.ok) { cache.put(clave, r.clone()); return r; }
+    if (marcar && r.status >= 500 && await cache.match(clave)) throw new Error(r.status);   // servidor caído: usar la copia
     return r;
   } catch (err) {
     const g = await cache.match(clave);

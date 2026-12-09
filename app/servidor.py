@@ -14,6 +14,7 @@ API:
     PUT    /api/obs/{id}              guarda la verificación de campo de una parcela {lluvia, hoja, accion}
     POST   /api/reportes              reporte de roya vista {lat, lon, tipo: rayas|polvillo, nota?, parcela?}
     DELETE /api/reportes/{id}         quita un reporte (error o ya controlado)
+    GET    /api/contexto              avisos regionales vigentes de SENAMHI (fuente externa, app/avisos_senamhi.yaml)
     GET    /api/estado                salud del servicio
 
 Lo compartido se guarda en app/salidas/compartido.json (sin cuentas: pensado para un equipo técnico
@@ -47,26 +48,40 @@ DIAS_REPORTE = 21                       # un reporte de roya deja de contar como
 ETAPAS = {"emergencia", "macollamiento", "encanado_espigado", "llenado_madurez"}
 CULTIVOS = {"trigo", "cebada"}
 TIPOS_REPORTE = {"rayas", "polvillo"}
+AVISOS = APP / "avisos_senamhi.yaml"
+LIMA = timezone(timedelta(hours=-5))
 
 _lock = threading.Lock()
 _lock_datos = threading.Lock()
-_estado = {"respuesta": None, "interno": None, "calculado": 0.0, "error": None}
+_estado = {"respuesta": None, "interno": None, "calculado": 0.0, "error": None, "refrescando": False}
 
 
 # ---------- pronóstico en memoria ----------
 
-def _actual():
-    """Pronóstico en memoria; se recalcula si pasó REFRESCO_S (y la caché GFS evita descargas repetidas)."""
+def _recalcular():
+    """Descarga el GFS y recalcula (puede tardar minutos si Open-Meteo limita las llamadas)."""
     with _lock:
-        if _estado["respuesta"] is None or time.time() - _estado["calculado"] > REFRESCO_S:
-            try:
-                _estado["respuesta"], _estado["interno"] = pronostico.calcular()
-                _estado["calculado"], _estado["error"] = time.time(), None
-            except Exception as e:  # se sigue sirviendo el último pronóstico si lo hay
-                _estado["error"] = str(e)
-                if _estado["respuesta"] is None:
-                    raise HTTPException(503, f"Pronóstico no disponible: {e}")
-        return _estado["respuesta"], _estado["interno"]
+        try:
+            respuesta, interno = pronostico.calcular()
+            _estado["respuesta"], _estado["interno"] = respuesta, interno
+            _estado["calculado"], _estado["error"] = time.time(), None
+        except Exception as e:  # se sigue sirviendo el último pronóstico si lo hay
+            _estado["error"] = str(e)
+        finally:
+            _estado["refrescando"] = False
+
+
+def _actual():
+    """Pronóstico en memoria. Solo la primera carga espera la descarga; después, cuando pasa REFRESCO_S,
+    se recalcula en segundo plano y mientras tanto se sigue sirviendo el pronóstico anterior."""
+    if _estado["respuesta"] is None:
+        _recalcular()
+        if _estado["respuesta"] is None:
+            raise HTTPException(503, f"Pronóstico no disponible: {_estado['error']}")
+    elif time.time() - _estado["calculado"] > REFRESCO_S and not _estado["refrescando"]:
+        _estado["refrescando"] = True
+        threading.Thread(target=_recalcular, daemon=True).start()
+    return _estado["respuesta"], _estado["interno"]
 
 
 def _precalentar():
@@ -106,8 +121,10 @@ def _leer():
     if COMPARTIDO.exists():
         try:
             return json.loads(COMPARTIDO.read_text(encoding="utf-8"))
-        except json.JSONDecodeError:
-            pass
+        except json.JSONDecodeError:   # no se pisa: se guarda aparte para recuperarlo a mano
+            respaldo = COMPARTIDO.with_name(f"compartido-danado-{int(time.time())}.json")
+            COMPARTIDO.replace(respaldo)
+            print(f"[aviso] {COMPARTIDO.name} estaba dañado; se movió a {respaldo.name}", flush=True)
     return {"parcelas": [], "reportes": [], "etapas": {}, "obs": {}}
 
 
@@ -180,7 +197,9 @@ def api_compartido():
             continue
         c = _celda(r["lat"], r["lon"], s)
         reportes.append({**r, "celda": c["celda"], "serie": {"u_ms": c["serie"]["u_ms"], "v_ms": c["serie"]["v_ms"]}})
-    return JSONResponse({"parcelas": parcelas, "reportes": reportes, "etapas": d["etapas"], "obs": d["obs"]},
+    # emision_utc permite a la interfaz notar que el pronóstico cambió y volver a pedirlo
+    return JSONResponse({"emision_utc": _estado["respuesta"]["emision_utc"], "parcelas": parcelas, "reportes": reportes,
+                         "etapas": d["etapas"], "obs": d["obs"]},
                         headers={"Cache-Control": "no-store"})
 
 
@@ -209,6 +228,7 @@ def api_borrar_parcela(pid: str):
         if len(d["parcelas"]) == antes:
             raise HTTPException(404, "No existe esa parcela")
         d["etapas"].pop(pid, None), d["obs"].pop(pid, None)
+        d["reportes"] = [r for r in d["reportes"] if r.get("parcela") != pid]  # sin focos huérfanos
         _escribir(d)
     return {"ok": True}
 
@@ -228,12 +248,12 @@ def api_etapa(pid: str, cuerpo: dict = Body(...)):
 def api_obs(pid: str, cuerpo: dict = Body(...)):
     permitidos = {"lluvia": {"si", "no"}, "hoja": {"nada", "rayas", "polvillo"}, "accion": {"esperar", "aplicar", "visita"}}
     obs = {k: v for k, v in cuerpo.items() if k in permitidos and v in permitidos[k]}
+    resp = _estado["respuesta"]
     with _lock_datos:
         d = _leer()
         d["obs"][_texto(pid, 40)] = obs
         _escribir(d)
-    resp, _ = _actual()
-    _registrar_csv({"parcela": pid, "emision_utc": resp["emision_utc"], **obs})
+        _registrar_csv({"parcela": pid, "emision_utc": resp and resp["emision_utc"], **obs})
     return {"ok": True}
 
 
@@ -251,7 +271,7 @@ def api_crear_reporte(cuerpo: dict = Body(...)):
             d["reportes"] = [x for x in d["reportes"] if x.get("parcela") != r["parcela"]]
         d["reportes"].append(r)
         _escribir(d)
-    _registrar_csv({"reporte": r["id"], **r})
+        _registrar_csv({"reporte": r["id"], **r})
     return r
 
 
@@ -262,6 +282,35 @@ def api_borrar_reporte(rid: str):
         d["reportes"] = [x for x in d["reportes"] if x["id"] != rid]
         _escribir(d)
     return {"ok": True}
+
+
+def _fecha_lima(v, hora_por_defecto):
+    """'2026-12-09' o '2026-12-09T06:00' (hora de Lima) -> datetime con zona."""
+    v = str(v)
+    return datetime.fromisoformat(v if ("T" in v or ":" in v) else f"{v}T{hora_por_defecto}").replace(tzinfo=LIMA)
+
+
+@app.get("/api/contexto")
+def api_contexto():
+    """Capa 2 · contexto macro externo: avisos regionales de SENAMHI cargados a mano en avisos_senamhi.yaml.
+    No entran al modelo ni al riesgo; la interfaz los muestra aparte, como fuente externa."""
+    ahora = datetime.now(timezone.utc)
+    vigentes = []
+    try:
+        import yaml
+        avisos = (yaml.safe_load(AVISOS.read_text(encoding="utf-8")) or []) if AVISOS.exists() else []
+    except Exception:
+        avisos = []
+    for a in avisos if isinstance(avisos, list) else []:
+        try:
+            desde, hasta = _fecha_lima(a["desde"], "00:00"), _fecha_lima(a["hasta"], "23:59")
+        except (KeyError, ValueError):
+            continue
+        if desde <= ahora <= hasta:
+            vigentes.append({"titulo": _texto(a.get("titulo"), 140), "nivel": _texto(a.get("nivel"), 20),
+                             "detalle": _texto(a.get("detalle"), 300), "url": _texto(a.get("url"), 300),
+                             "hasta": hasta.isoformat()})
+    return JSONResponse({"fuente": "SENAMHI", "avisos": vigentes}, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/estado")

@@ -11,6 +11,9 @@ trigo_roya:
   etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
   viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48, abanico_grados: 30, alcance_km: 15}
   viento_calmo: {velocidad_max_ms: 2.0, horas_lima: [6, 17], duracion_min_h: 2}
+  # Alerta secundaria: la mínima del día baja al menos caida_min_c respecto de la del día anterior
+  # (estrés por frío; NO mide helada en la hoja ni en el suelo). Más sensible en encañado–espigado.
+  descenso_brusco: {caida_min_c: 4, horas_min_dia: 18}
 
 cebada_roya:
   nombre: "Cebada · roya amarilla"
@@ -21,3 +24,4 @@ cebada_roya:
   etapas: [emergencia, macollamiento, encanado_espigado, llenado_madurez]
   viento_foco: {velocidad_min_ms: 3.0, horizonte_h: 48, abanico_grados: 30, alcance_km: 15}
   viento_calmo: {velocidad_max_ms: 2.0, horas_lima: [6, 17], duracion_min_h: 2}
+  descenso_brusco: {caida_min_c: 4, horas_min_dia: 18}

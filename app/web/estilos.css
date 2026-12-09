@@ -23,7 +23,7 @@
   --enlace: #1d5e3b;
 
   --r0: #8d978f;        /* sin alerta (neutro) */
-  --r1: #f29d4b;        /* bajo */
+  --r1: #f5b679;        /* bajo (más claro para separarlo del medio sobre la imagen satelital) */
   --r2: #d9622b;        /* medio */
   --r3: #a13a17;        /* alto */
   --roya: #5a1f0b;
@@ -378,3 +378,35 @@ details.clima[open] > summary { border-bottom: 1px solid var(--borde); margin-bo
 }
 .nw { white-space: nowrap; }
 .det-etapa { white-space: nowrap; }
+
+/* ---------- MVP: contexto SENAMHI, descenso brusco de temperatura, ajustes de móvil ---------- */
+.aviso-senamhi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; background: #eef3fb; color: #17325a; border-bottom: 1px solid #c9d8ef; padding: 7px 20px; font-size: 13px; }
+.aviso-senamhi[hidden] { display: none; }
+.aviso-senamhi .fuente-ext { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #3d5a85; }
+.aviso-senamhi .senamhi-aviso { border-left: 4px solid #8aa6cf; padding-left: 8px; }
+.aviso-senamhi .senamhi-aviso.amarillo { border-color: #e2b400; }
+.aviso-senamhi .senamhi-aviso.naranja { border-color: #e07a1f; }
+.aviso-senamhi .senamhi-aviso.rojo { border-color: #b3261e; }
+.aviso-senamhi small { color: #4a6180; }
+.aviso-senamhi a { color: inherit; font-weight: 600; }
+.etiqueta.frio { background: #e8f1fb; color: #1d4b7a; border-color: #bcd3ee; }
+.aviso-frio { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #e8f1fb; color: #1d4b7a; font-size: 12.5px; line-height: 1.45; }
+.aviso-frio .ic { flex: none; width: 16px; height: 16px; margin-top: 1px; }
+
+/* "72 h" se veía como "72 H": solo la primera letra de cada día va en mayúscula */
+.dias-mapa button { text-transform: none; }
+.dias-mapa button::first-letter { text-transform: uppercase; }
+
+/* el mapa satelital, más apagado, para que las celdas de riesgo se lean mejor (también en video) */
+.leaflet-tile-pane { filter: saturate(.55) brightness(1.08); }
+
+@media (max-width: 700px) {
+  .secundario-movil { display: none; }
+  .panel-mapa { height: 50vh; }
+  .panel-lateral { display: flex; flex-direction: column; }
+  #resumen { order: -1; }
+  .segmentado button, .dias-mapa button { min-height: 40px; }
+  .info { min-width: 24px; min-height: 24px; }
+  .mini-dias i em { font-size: 10px; }
+  .aviso-senamhi { padding: 6px 12px; font-size: 12.5px; }
+}
