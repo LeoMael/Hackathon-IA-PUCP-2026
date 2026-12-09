@@ -7,7 +7,7 @@ El núcleo es nuestro modelo de **downscaling climático GFS ~27 km → WRF 3 km
 | | |
 |---|---|
 | **App en línea** | https://roya-3k.onrender.com |
-| **Video pitch** | *(pendiente: pegar link)* |
+| **Video pitch** | https://youtu.be/ScL7fLb-j1Y |
 | **Reporte del producto** | [`REPORTE_PRODUCTO.md`](REPORTE_PRODUCTO.md) |
 | **Mejor modelo** | **E276: 0.52456** en el leaderboard público de Kaggle (envío `59582878`, 7.º puesto al cierre) |
 
@@ -350,13 +350,13 @@ El mismo evaluador histórico admite `--family direct --inner-folds 1` para medi
 ## Entregables
 
 - [x] `README.md` del producto: qué hace y para quién, cómo ejecutarlo, integrantes.
-- [ ] Link al video pitch en este README.
+- [x] Link al video pitch en este README.
 - [ ] `train/submission_notebook.ipynb` reproducible de principio a fin con salidas guardadas. Hoy la reproducción es `python -m train.predict_e276` (ver [El modelo](#3-el-modelo)).
 - [x] Pesos en `models/`: las 3 redes de producción de E276 (`.pt` y `onnx/`).
 - [x] Producto en `app/` que carga esos pesos, desplegado en https://roya-3k.onrender.com.
 - [ ] `requirements.txt` con versiones fijas (la app ya las fija en `app/requirements.txt`).
 - [x] Sin claves de API en el código.
-- [ ] `REPORTE_PRODUCTO.md` completo.
+- [x] `REPORTE_PRODUCTO.md` completo.
 
 ---
 
