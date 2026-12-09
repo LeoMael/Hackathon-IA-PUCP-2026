@@ -272,7 +272,17 @@ def api_estado():
             "modelo_provisional": r and r["modelo"]["provisional"]}
 
 
-app.mount("/", StaticFiles(directory=APP / "web", html=True), name="web")
+class Web(StaticFiles):
+    """Archivos de la interfaz: el navegador puede guardarlos, pero debe preguntar si cambiaron antes de usarlos
+    (así, tras una actualización, nunca muestra una página vieja; si no cambiaron, responde 304 sin reenviarlos)."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
+app.mount("/", Web(directory=APP / "web", html=True), name="web")
 
 
 if __name__ == "__main__":
