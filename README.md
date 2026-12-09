@@ -1,10 +1,17 @@
-# Hackathon IA PUCP 2026 · Equipo AlpaCoin
+# Roya 3K · Equipo AlpaCoin
 
-Downscaling climático de alta resolución (**GFS ~27 km → WRF 3 km**) para la **Cordillera Blanca (Áncash, Perú)** y producto aplicado sobre sus mapas horarios de humedad relativa (`RH`), temperatura (`T`) y viento (`U`, `V`).
+**Roya 3K** avisa a técnicos agrarios y productores de la sierra de Áncash **cuándo el clima favorece la roya amarilla en el trigo y la cebada**, chacra por chacra, con un pronóstico a **3 km** en vez de los ~27 km del pronóstico global. Con eso deciden qué parcela revisar primero, si conviene aplicar un preventivo y en qué horas hay menos viento para hacerlo, y mandan el aviso al productor por WhatsApp.
 
-> **Competencia:** [hackathon-ia-pucp-2026](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) — DSC PUCP × Grupo IA-PUCP
+El núcleo es nuestro modelo de **downscaling climático GFS ~27 km → WRF 3 km** para la Cordillera Blanca (humedad relativa, temperatura y viento), entrenado para la competencia [hackathon-ia-pucp-2026](https://www.kaggle.com/competitions/hackathon-ia-pucp-2026) (DSC PUCP × Grupo IA-PUCP).
 
-**Mejor envío público: Y11 (E250 + U-Net) — 0.51764** (envío `59510685`), frente a **0.51513** de E250 (envío `59462164`). En las mismas 439 horas de desarrollo: `0.51493` frente a `0.51207`. Ver [reproducción de Y11](#reproducir-y11-e250--u-net) y [reproducción de E250](#reproducir-e250).
+| | |
+|---|---|
+| **App en línea** | https://roya-3k.onrender.com |
+| **Video pitch** | *(pendiente: pegar link)* |
+| **Reporte del producto** | [`REPORTE_PRODUCTO.md`](REPORTE_PRODUCTO.md) |
+| **Mejor modelo** | **E276: 0.52456** en el leaderboard público de Kaggle (envío `59582878`, 7.º puesto al cierre) |
+
+> **Sobre las métricas:** todos los puntajes de este README y de la app son los de **E276**, el mejor modelo del equipo, salvo que se nombre otro modelo.
 
 ---
 
@@ -15,31 +22,92 @@ Downscaling climático de alta resolución (**GFS ~27 km → WRF 3 km**) para la
 - [@Miguel7293](https://github.com/Miguel7293)
 - [@YoelCanaza](https://github.com/YoelCanaza)
 
-- **Reporte del producto:** [`REPORTE_PRODUCTO.md`](REPORTE_PRODUCTO.md)
-- **Video pitch:** *(pendiente antes del cierre)*
-
 ---
 
-## Estructura del repositorio
+## 1. Probar el producto
+
+**En línea:** https://roya-3k.onrender.com (el servidor gratuito se duerme sin uso: la primera carga puede tardar ~1 min).
+
+**En local, en 3 pasos** (Python 3.11):
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # en Windows: .venv\Scripts\activate
+pip install -r app/requirements.txt
+python app/servidor.py                              # abrir http://localhost:8000/alerta.html
+```
+
+No necesita claves de API ni la carpeta `data/`: descarga el GFS actual de Open-Meteo (gratis, con caché de 3 h) y carga las redes de `models/`. Para ver el caso real de marzo de 2024 sin internet: `http://localhost:8000/alerta.html?caso=demo`.
+
+## 2. Qué hace y para quién
+
+- **Usuario principal:** el técnico agrario o la cooperativa que acompaña a varias comunidades. Usa el tablero web para priorizar visitas y avisos de la semana.
+- **Usuario final:** el productor de trigo o cebada, que recibe un aviso corto por WhatsApp y revisa su chacra antes de gastar en una aplicación.
+- **Decisión que cambia:** qué parcela revisar primero, si conviene aplicar un preventivo esta semana y en qué franja horaria (con menos viento).
+
+Lo que muestra la app:
+
+1. **Mapa de riesgo a 3 km** de roya amarilla (horas seguidas con humedad ≥ 90 % y 5–15 °C), en 4 niveles, para 48 h, 72 h o 5 días, con la opción **Comparar con el GFS de 27 km** para ver qué alertas cambian.
+2. **Parcelas ordenadas por prioridad**, según el riesgo climático y la etapa del cultivo.
+3. **Detalle por parcela:** gráficos de humedad, temperatura y viento; aviso de descenso brusco de temperatura; franja con menos viento.
+4. **Verificación en campo** de 3 clics (lluvia o neblina, síntomas en la hoja, acción tomada) que ajusta la recomendación.
+5. **Aviso por WhatsApp** listo para enviar, en texto plano liviano para zonas con poca señal.
+6. **Avisos regionales de SENAMHI** como contexto externo, separados del pronóstico a 3 km.
+
+Indica **clima favorable** para la enfermedad: no la diagnostica. Más detalle en [`app/README.md`](app/README.md).
+
+## 3. El modelo
+
+**E276** es el modelo con mejor puntaje del equipo: **0.52456** en el leaderboard público (envío `59582878`) y `0.519922` en las 439 horas de validación local. Es una mezcla de dos ensambles con calibraciones físicas:
+
+1. **E260** (60 %): expertos de estado regionales y locales sin costuras entre zonas, `midnight_v2` para las 00 UTC, 7 redes U-Net de 3 arquitecturas (ConvNeXt, Dual y Classic) y un especialista de viento.
+2. **E270** (40 %): E260 con redes con GroupNorm y rasgos de advección, y boosters fuera de muestra (ConvNeXt y GBDT).
+3. **Calibraciones de E276:** pendiente de elevación solar a las 12 UTC, ajuste afín de la temperatura por hora UTC y ajuste de la humedad con Clausius-Clapeyron (conserva la humedad específica al corregir T).
+
+**Lo que corre la app:** las **3 redes U-Net de producción de E276** (`models/cnxt_s32.pt`, `dual_s22.pt`, `classic_s13.pt`), entrenadas con toda la data oficial. Toman el GFS horario de las 72 h previas y las 24 h siguientes y devuelven los campos a 3 km. Los expertos de estado, boosters y calibraciones de la mezcla completa no corren en tiempo real. En el servidor las redes corren con **ONNX** (`onnxruntime`): mismos pesos y mismos resultados que PyTorch (diferencia máxima 0,00003), con ~340 MB de RAM.
+
+```bash
+# Reproducir E276 (requiere en outputs/ los artefactos de E260 y E270: expertos de estado, midnight-v2, redes, boosters)
+python -m train.predict_e276 --preset e276 --data-dir data --official-test   # validación + CSV, no envía nada
+```
+
+Historial de los envíos principales:
+
+| Envío | Qué agrega | Validación local (439 h) | Público |
+|---|---|---:|---:|
+| E250 | MOS + expertos por escalas | 0.51207 | 0.51513 |
+| Y11 | E250 + U-Net | 0.51493 | 0.51764 |
+| Y17 | Y11 + ensamble de 21 U-Nets + expertos con zonas | 0.51753 | 0.51997 |
+| E260 | expertos sin costuras + 7 redes de 3 arquitecturas | 0.51794 | 0.52304 |
+| E274 | 60 % E260 + 40 % E270 + elevación solar + Clausius-Clapeyron | 0.51987 | 0.52450 |
+| **E276** | E274 con calibraciones refinadas | **0.51992** | **0.52456** |
+
+## 4. Estructura del repositorio
 
 ```text
-├── README.md                    ← guía del proyecto y ejecución
+├── README.md                    ← este archivo
 ├── REPORTE_PRODUCTO.md          ← reporte del producto para el jurado
-├── requirements.txt             ← dependencias de Python
+├── requirements.txt             ← dependencias para entrenar
+├── render.yaml                  ← despliegue de la app en Render
 ├── data/                        ← data oficial de Kaggle (no se sube a GitHub)
-│   └── README.md
-├── train/
-│   └── starter_notebook.ipynb   ← base de entrenamiento (aquí irá submission_notebook.ipynb)
-├── models/                      ← pesos del modelo final
-│   └── README.md
-└── app/                         ← producto end-to-end con GFS en vivo
-    ├── gfs_forecast.py          ← descarga GFS desde Open-Meteo (solo para el producto)
-    └── ejemplo_producto.py      ← ejemplo base: GFS → modelo → alerta de heladas
+├── train/                       ← entrenamiento y experimentos (E232 … E276, U-Nets)
+├── models/                      ← redes de producción de E276 que usa la app
+│   ├── *.pt                     ← pesos PyTorch (ConvNeXt, Dual, Classic)
+│   ├── onnx/                    ← las mismas redes en ONNX (las usa el servidor)
+│   ├── inference.py             ← predicción con PyTorch
+│   ├── inference_onnx.py        ← predicción sin PyTorch (onnxruntime)
+│   └── export_onnx.py           ← .pt → onnx/
+└── app/                         ← producto: alerta de roya en trigo y cebada
+    ├── gfs_forecast.py          ← descarga del GFS desde Open-Meteo (archivo oficial)
+    ├── modelo.py                ← GFS 17×13 → 3 km con las redes de models/
+    ├── pronostico.py, riesgo.py ← pronóstico y regla de riesgo de roya
+    ├── servidor.py              ← API y página web (FastAPI)
+    ├── requirements.txt         ← dependencias de la app
+    └── README.md                ← detalle del producto
 ```
 
 ---
 
-## 1. Instalación
+## 5. Instalación para entrenar
 
 ```bash
 python -m venv .venv
@@ -47,7 +115,7 @@ source .venv/bin/activate   # en Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## 2. Descarga de la data oficial (Kaggle)
+## 6. Descarga de la data oficial (Kaggle)
 
 La data **no se sube a GitHub** (excluida en `.gitignore`). Descárgala en `data/` desde la raíz del repositorio:
 
@@ -59,7 +127,7 @@ unzip hackathon-ia-pucp-2026.zip -d data/
 
 Archivos esperados en `data/`: `train.npz`, `test.npz`, `static.npz` y `sample_submission.csv`.
 
-## 3. Entrenamiento (`train/`)
+## 7. Entrenamiento e historial de experimentos (`train/`)
 
 ```bash
 jupyter notebook train/starter_notebook.ipynb
@@ -277,31 +345,18 @@ La secuencia continua mejora en cinco de seis bloques, pero pierde entre el 5 y 
 
 El mismo evaluador histórico admite `--family direct --inner-folds 1` para medir la familia DirectConvNeXt del notebook, con aceleración CUDA o Apple MPS cuando esté disponible. La corrida guarda las predicciones fechadas y el checkpoint de ese corte bajo el directorio de salida.
 
-## 4. Producto (`app/`)
-
-La demo consume el pronóstico GFS mediante `app/gfs_forecast.py` (con caché local) y aplica interpolación y un ajuste por elevación. La integración del modelo de Kaggle en la demo sigue pendiente:
-
-```bash
-python app/ejemplo_producto.py
-```
-
 ---
 
-## Entregables (cierre: mar 8 dic 2026, 23:59 hora Lima)
+## Entregables
 
-- [ ] `train/submission_notebook.ipynb` reproducible de principio a fin con salidas guardadas
-  - Pendiente para E250 y para Y11. Hoy la reproducción son los comandos de [Reproducir E250](#reproducir-e250) y [Reproducir Y11](#reproducir-y11-e250--u-net), no un notebook único.
-- [ ] Pesos del modelo final en `models/` (<100 MB o enlace público Drive/HF)
-  - Ningún modelo tiene pesos en el repositorio. Los MOS de E250 no se serializan, los checkpoints de las redes quedaron en `outputs/` (fuera de Git) y los del `v5` original se perdieron.
-  - La U-Net de Y11 tampoco guarda pesos todavía: falta una corrida que guarde `state_dict` y normalización.
-  - Ojo: `.gitignore` excluye todo `*.npz`; guardar pesos como `.pt` y la normalización como `.json`.
-- [ ] Producto funcional en `app/` cargando esos mismos pesos
-  - `app/` sigue igual que la plantilla. Debe usar el mismo modelo de la submission final: decidir cuál de las 2 finales es la que usa la app.
-- [ ] Dos submissions finales elegidas en Kaggle antes del cierre
-  - Mejor público hasta ahora: Y11 (E250 + U-Net), `0.51764`, envío `59510685`. Opción conservadora: E250, `0.51513`.
-- [ ] `REPORTE_PRODUCTO.md` completo
-- [ ] `README.md` final con instrucciones del producto y link al video pitch
-- [ ] Repositorio público y video accesible sin pedir permiso
+- [x] `README.md` del producto: qué hace y para quién, cómo ejecutarlo, integrantes.
+- [ ] Link al video pitch en este README.
+- [ ] `train/submission_notebook.ipynb` reproducible de principio a fin con salidas guardadas. Hoy la reproducción es `python -m train.predict_e276` (ver [El modelo](#3-el-modelo)).
+- [x] Pesos en `models/`: las 3 redes de producción de E276 (`.pt` y `onnx/`).
+- [x] Producto en `app/` que carga esos pesos, desplegado en https://roya-3k.onrender.com.
+- [ ] `requirements.txt` con versiones fijas (la app ya las fija en `app/requirements.txt`).
+- [x] Sin claves de API en el código.
+- [ ] `REPORTE_PRODUCTO.md` completo.
 
 ---
 
