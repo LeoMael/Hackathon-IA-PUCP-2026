@@ -523,6 +523,7 @@
   }
 
   /* ---------- detalle ---------- */
+  const IC_WA = '<svg class="ic-wa" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 0 0 4.74 1.21h.01c5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.82 9.82 0 0 0 12.04 2zm0 18.15h-.01a8.2 8.2 0 0 1-4.19-1.15l-.3-.18-3.12.82.83-3.04-.2-.31a8.2 8.2 0 0 1-1.26-4.38c0-4.54 3.7-8.24 8.25-8.24 2.2 0 4.27.86 5.83 2.42a8.18 8.18 0 0 1 2.41 5.83c0 4.54-3.7 8.23-8.24 8.23zm4.52-6.16c-.25-.12-1.47-.72-1.69-.81-.23-.08-.39-.12-.56.12-.17.25-.64.81-.78.97-.14.17-.29.19-.54.06-.25-.12-1.05-.39-1.99-1.23-.74-.66-1.23-1.47-1.38-1.72-.14-.25-.02-.38.11-.5.11-.11.25-.29.37-.43.12-.14.17-.25.25-.41.08-.17.04-.31-.02-.43-.06-.12-.56-1.34-.76-1.84-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.43.06-.66.31-.23.25-.87.85-.87 2.07 0 1.22.89 2.4 1.01 2.56.12.17 1.75 2.67 4.23 3.74.59.26 1.05.41 1.41.52.59.19 1.13.16 1.56.1.48-.07 1.47-.6 1.67-1.18.21-.58.21-1.07.14-1.18-.06-.1-.22-.16-.47-.28z"/></svg>';
   const REF_SINTOMA = `<svg viewBox="0 0 200 64" aria-hidden="true"><path d="M6 40 C60 8 140 8 194 26 C140 50 60 58 6 40Z" fill="#6d9a52"/><path d="M6 40 C70 32 130 28 194 26" stroke="#4d7a3a" stroke-width="1.5" fill="none"/>${[0,1,2,3].map((k)=>`<path d="M${40+k*34} ${30-k} l26 -3" stroke="#f2c230" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="2 3"/>`).join("")}</svg>`;
   const REF_SIGNO = `<svg viewBox="0 0 200 64" aria-hidden="true"><path d="M6 40 C60 8 140 8 194 26 C140 50 60 58 6 40Z" fill="#6d9a52"/>${Array.from({length:22},(_,k)=>`<circle cx="${30+k*7}" cy="${33-(k%3)*3}" r="2.6" fill="#e8962b"/>`).join("")}<ellipse cx="170" cy="50" rx="18" ry="9" fill="#f2d6b8" stroke="#c9a27c"/><circle cx="165" cy="49" r="2" fill="#e8962b"/><circle cx="172" cy="51" r="1.6" fill="#e8962b"/><circle cx="176" cy="48" r="1.3" fill="#e8962b"/></svg>`;
 
@@ -598,6 +599,18 @@
     estado.graficos = [];
     const p = estado.temporal ? enriquecer(estado.temporal, calcularFocos().horasPorParcela)
                               : lista.find((x) => x.id === estado.seleccion);
+    // Burbuja de WhatsApp: dice para qué parcela es y solo aparece cuando el botón del detalle no se ve.
+    // No se ofrece en el caso histórico (no se avisa a un productor real con clima de 2024).
+    const fab = document.getElementById("fab-wa");
+    estado.waParcela = p && !p.temporal && estado.modo !== "demo" ? p : null;
+    if (estado.waParcela) {
+      const nombre = nombreCorto(p.nombre);
+      fab.onclick = () => abrirWhatsApp(p);
+      fab.querySelector("span").textContent = `Avisar · ${nombre}`;
+      fab.title = `Avisar por WhatsApp: ${nombre}`;
+      fab.setAttribute("aria-label", fab.title);
+    }
+    actualizarFab();
     if (!p) { cont.hidden = true; return; }
     cont.hidden = false;
     const r = recomendacion(p);
@@ -627,6 +640,7 @@
           `${ic("espiga")}<span class="cap">${esc(p.cultivo)}</span> · <label class="det-etapa">Etapa <select id="det-etapa" aria-label="Etapa del cultivo">${Object.entries(ETAPAS).map(([k, v]) => `<option value="${k}" ${k === p.etapa ? "selected" : ""}>${v}</option>`).join("")}</select></label>` +
           `${p.altitud ? ` · <span class="nw">${ic("montana")}${p.altitud.toLocaleString("es-PE")} m</span>` : ""}`)}
         <div class="recomendacion ${r.clase}">${r.texto}${r.nota ? `<small>${r.nota}</small>` : ""}<small>Indica clima favorable para la roya, no confirma la enfermedad.</small></div>
+        <button type="button" class="boton-wa" id="btn-wa">${IC_WA}<span><b>Enviar aviso por WhatsApp</b><small>Mensaje listo para el productor de ${esc(nombreCorto(p.nombre))}</small></span></button>
         ${climaResumen(p)}
         ${p.reporte ? `<div class="aviso-reporte"><b>Roya reportada</b> ${hace(p.reporte.fecha_utc)}: ${TIPO_REPORTE[p.reporte.tipo]}${p.reporte.nota ? ` · “${esc(p.reporte.nota)}”` : ""}. Se usa como foco para las parcelas viento abajo.</div>` : ""}
         ${franjaDias(p)}
@@ -641,7 +655,6 @@
           <p class="ayuda">Si marca rayas o polvillo, la parcela queda reportada con roya y se avisa a las que están viento abajo.${estado.servidor ? " Lo ve todo el equipo." : " Sin servidor, solo se guarda en este navegador."}</p>
         </div>
         <div class="acciones">
-          <button type="button" class="boton" id="btn-wa">Aviso por WhatsApp</button>
           ${p.reporte ? `<button type="button" class="boton secundario" id="btn-quitar-reporte">Quitar reporte de roya</button>`
                       : `<button type="button" class="boton secundario" id="btn-reportar">Reportar roya en esta parcela</button>`}
           ${esExtra ? `<button type="button" class="boton secundario" id="btn-borrar">Quitar parcela</button>` : ""}
@@ -660,6 +673,7 @@
         guardarYRender(Promise.all(tareas)).then((ok) => { if (ok && reporta) avisarReporte(p.lat, p.lon); });
       }));
       cont.querySelector("#btn-wa").addEventListener("click", () => abrirWhatsApp(p));
+      observarBotonWa(cont.querySelector("#btn-wa"));
       cont.querySelector("#det-etapa").addEventListener("change", (e) => guardarYRender(almacen.etapa(p.id, e.target.value)));
       const rep = cont.querySelector("#btn-reportar");
       if (rep) rep.addEventListener("click", () => abrirReporte({ lat: p.lat, lon: p.lon, parcela: p.id, nombre: nombreCorto(p.nombre) }));
@@ -806,11 +820,25 @@
     return lineas.join("\n");
   }
 
+  let obsWa = null;
+  function actualizarFab() {
+    document.getElementById("fab-wa").hidden = !estado.waParcela || !!estado.waVisible;
+  }
+  function observarBotonWa(boton) {
+    if (!("IntersectionObserver" in window)) return;
+    if (obsWa) obsWa.disconnect();
+    estado.waVisible = false;
+    obsWa = new IntersectionObserver(([e]) => { estado.waVisible = e.isIntersecting; actualizarFab(); }, { threshold: 0.6 });
+    obsWa.observe(boton);
+  }
+
   function abrirWhatsApp(p) {
     const t = textoAviso(p);
     document.getElementById("wa-texto").textContent = t;
     document.getElementById("wa-tamano").textContent = `${new Blob([t]).size} bytes · texto plano, sin imágenes (pensado para poca señal).`;
-    document.getElementById("wa-abrir").href = "https://wa.me/?text=" + encodeURIComponent(t);
+    const abrir = document.getElementById("wa-abrir");
+    abrir.href = "https://wa.me/?text=" + encodeURIComponent(t);
+    abrir.innerHTML = `${IC_WA}<span>Abrir WhatsApp y elegir contacto</span>`;
     document.getElementById("wa-copiar").onclick = async () => {
       try { await navigator.clipboard.writeText(t); document.getElementById("wa-copiar").textContent = "Copiado"; } catch { /* sin permiso */ }
     };

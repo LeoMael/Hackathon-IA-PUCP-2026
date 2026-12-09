@@ -410,3 +410,34 @@ details.clima[open] > summary { border-bottom: 1px solid var(--borde); margin-bo
   .mini-dias i em { font-size: 10px; }
   .aviso-senamhi { padding: 6px 12px; font-size: 12.5px; }
 }
+
+/* ---------- WhatsApp: botón destacado en el detalle y burbuja flotante ---------- */
+.ic-wa { width: 26px; height: 26px; flex: none; }
+.boton-wa { display: flex; align-items: center; gap: 12px; width: 100%; margin: 10px 0 4px; padding: 11px 14px; border: 0; border-radius: 12px;
+  background: #0f7a40; color: #fff; text-align: left; cursor: pointer; box-shadow: 0 2px 8px rgba(15, 122, 64, .35); font: inherit; }
+.boton-wa b { display: block; font-size: 15px; font-weight: 700; }
+.boton-wa small { display: block; font-size: 13px; }
+.boton-wa:hover { background: #0b6b37; }
+.boton-wa:focus-visible, .fab-wa:focus-visible, #wa-abrir:focus-visible { outline: 3px solid #0b2e1a; outline-offset: 2px; }
+/* la burbuja solo aparece cuando el botón del detalle quedó fuera de la vista */
+.fab-wa { position: fixed; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 1500; display: inline-flex; align-items: center; gap: 8px;
+  max-width: min(60vw, 320px); height: 54px; padding: 0 18px 0 14px; border: 0; border-radius: 999px; background: #25d366; color: #0b2e1a;
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
+.fab-wa[hidden] { display: none; }
+.fab-wa span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fab-wa .ic-wa { width: 28px; height: 28px; }
+.fab-wa:hover { background: #1ebe5a; }
+body:has(#fab-wa:not([hidden])) .panel-lateral { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+@media (max-width: 1000px) {
+  body:has(#fab-wa:not([hidden])) .avisos { bottom: calc(86px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 700px) {
+  .fab-wa { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); height: 52px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fab-wa:not([hidden]) { animation: wa-entra .2s ease-out; }
+  @keyframes wa-entra { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+#wa-abrir { display: inline-flex; align-items: center; gap: 8px; background: #0f7a40; border-color: #0f7a40; color: #fff; }
+#wa-abrir:hover { background: #0b6b37; border-color: #0b6b37; }
+#wa-abrir .ic-wa { width: 20px; height: 20px; }
