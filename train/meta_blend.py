@@ -70,17 +70,25 @@ def solve_simplex_qp(gram, cross, prior, penalty_scale=0.15, cap=1.0, steps=120)
 class MultiScaleBlend:
     """Chronological N-expert convex blend across four space-time DCT bands."""
 
-    def __init__(self, n_experts, *, penalty=0.15, mix=0.75, prior_total=0.35, prior_weights=None, cap=1.0):
+    def __init__(self, n_experts, *, penalty=0.15, mix=0.75, prior_total=0.35, prior_weights=None, cap=1.0, channel_masks=None):
         self.k = int(n_experts)
         self.penalty = float(penalty)
         self.mix = float(mix)
         self.prior_total = float(prior_total)
         self.cap = float(cap)
         if prior_weights is None:
-            self.prior_shares = np.full(self.k, 1.0 / self.k, dtype=np.float64)
+            pw = np.ones(self.k, dtype=np.float64)
         else:
             pw = np.asarray(prior_weights, dtype=np.float64)
-            self.prior_shares = pw / pw.sum()
+        self.prior_shares = pw / pw.sum()
+        if channel_masks is None:
+            self.active_mask = np.ones((4, self.k), dtype=np.float64)
+        else:
+            self.active_mask = np.asarray(channel_masks, dtype=np.float64)
+        self.var_prior_shares = np.zeros((4, self.k), dtype=np.float64)
+        for v in range(4):
+            masked = pw * self.active_mask[v]
+            self.var_prior_shares[v] = masked / max(masked.sum(), 1e-12)
         self.gram = np.zeros((4, 4, self.k, self.k), dtype=np.float64)
         self.cross = np.zeros((4, 4, self.k), dtype=np.float64)
         self.hist_cross = np.zeros(4, dtype=np.float64)
@@ -94,12 +102,13 @@ class MultiScaleBlend:
             where=self.hist_energy > 0,
         )
         total = 0.07 + 0.8 * np.clip(total, 0.0, 1.0)
-        return total[:, None] * self.prior_shares[None, :]
+        return total[:, None] * self.var_prior_shares
 
     def coefficients(self, band):
         prior = self._prior()
         best = solve_simplex_qp(self.gram[band], self.cross[band], prior, penalty_scale=self.penalty, cap=self.cap)
-        return self.mix * best + (1.0 - self.mix) * prior
+        w = self.mix * best + (1.0 - self.mix) * prior
+        return w * self.active_mask
 
     def predict(self, base, experts, stamps):
         result = base.copy().astype(np.float64)
@@ -111,7 +120,8 @@ class MultiScaleBlend:
         return result
 
     def observe(self, base, experts, truth, stamps):
-        mean_exp = np.tensordot(self.prior_shares, np.stack(experts, axis=0), axes=(0, 0))
+        stacked = np.stack(experts, axis=0)  # (K, N, H, W, 4)
+        mean_exp = np.einsum("vk,knhwv->nhwv", self.var_prior_shares, stacked)
         d0 = mean_exp - base
         self.hist_cross += np.sum(d0 * (truth - base), axis=(0, 1, 2), dtype=np.float64)
         self.hist_energy += np.sum(d0 * d0, axis=(0, 1, 2), dtype=np.float64)
@@ -124,6 +134,114 @@ class MultiScaleBlend:
             y = y_bands[band].reshape(-1, 4).T  # (4, N*H*W)
             self.gram[band] += xt @ x
             self.cross[band] += (xt @ y[..., None])[..., 0]
+
+
+def project_unit_simplex(v):
+    """Euclidean projection onto the unit simplex {w >= 0, sum(w) == 1}."""
+    u = np.sort(v)[::-1]
+    cssv = np.cumsum(u) - 1.0
+    ind = np.arange(1, len(u) + 1)
+    rho = ind[u - cssv / ind > 0][-1]
+    theta = cssv[rho - 1] / float(rho)
+    return np.maximum(v - theta, 0.0)
+
+
+def solve_unit_simplex_qp(gram, cross, prior, active_mask, penalty_scale=0.75, steps=250):
+    """Solve min_{w>=0, sum(w)=1, w_inactive=0} w^T (G + p I) w - 2 (c + p*prior)^T w per variable."""
+    n_vars, k = cross.shape
+    out = np.zeros((n_vars, k), dtype=np.float64)
+    for v in range(n_vars):
+        act = active_mask[v] > 0
+        if not np.any(act):
+            continue
+        ga = gram[v][np.ix_(act, act)]
+        ca = cross[v][act]
+        pa = prior[v][act]
+        pa = pa / max(pa.sum(), 1e-12)
+        if not np.any(ga):
+            out[v, act] = pa
+            continue
+        tr = float(np.trace(ga))
+        pen = penalty_scale * tr + 1e-8
+        q = ga + pen * np.eye(len(pa), dtype=np.float64)
+        b = ca + pen * pa
+        lip = float(np.linalg.eigvalsh(q)[-1])
+        step = 1.0 / max(lip, 1e-12)
+        w = pa.copy()
+        y = w.copy()
+        t = 1.0
+        for _ in range(steps):
+            w_next = project_unit_simplex(y - step * (q @ y - b))
+            t_next = 0.5 * (1.0 + np.sqrt(1.0 + 4.0 * t * t))
+            y = w_next + ((t - 1.0) / t_next) * (w_next - w)
+            if np.max(np.abs(w_next - w)) < 1e-10:
+                w = w_next
+                break
+            w, t = w_next, t_next
+        out[v, act] = w
+    return out
+
+
+class CenteredSimplexBlend:
+    """Chronological symmetric unit-simplex blend centered on the prior ensemble (1-band or 4-band)."""
+
+    def __init__(self, n_experts, *, penalty=0.75, prior_weights=None, channel_masks=None, use_bands=False):
+        self.k = int(n_experts)
+        self.penalty = float(penalty)
+        self.use_bands = bool(use_bands)
+        self.n_bands = 4 if self.use_bands else 1
+        pw = np.ones(self.k, dtype=np.float64) if prior_weights is None else np.asarray(prior_weights, dtype=np.float64)
+        self.active_mask = np.ones((4, self.k), dtype=np.float64) if channel_masks is None else np.asarray(channel_masks, dtype=np.float64)
+        self.prior = np.zeros((4, self.k), dtype=np.float64)
+        for v in range(4):
+            masked = pw * self.active_mask[v]
+            self.prior[v] = masked / max(masked.sum(), 1e-12)
+        self.gram = np.zeros((self.n_bands, 4, self.k, self.k), dtype=np.float64)
+        self.cross = np.zeros((self.n_bands, 4, self.k), dtype=np.float64)
+
+    def coefficients(self, band=0):
+        return solve_unit_simplex_qp(
+            self.gram[band], self.cross[band], self.prior, self.active_mask, penalty_scale=self.penalty
+        )
+
+    def _anchor(self, experts):
+        stacked = np.stack(experts, axis=0)
+        return np.einsum("vk,knhwv->nhwv", self.prior, stacked)
+
+    def predict(self, base, experts, stamps):
+        all_exps = [base, *experts]
+        if not self.use_bands:
+            w = self.coefficients(0)
+            stacked = np.stack(all_exps, axis=0)
+            return np.einsum("vk,knhwv->nhwv", w, stacked)
+        anchor = self._anchor(all_exps)
+        deltas = [split_bands(exp - anchor, stamps) for exp in all_exps]
+        result = anchor.copy()
+        for band in range(4):
+            w = self.coefficients(band)
+            for j in range(self.k):
+                result += w[:, j] * deltas[j][band]
+        return result
+
+    def observe(self, base, experts, truth, stamps, weight=1.0):
+        all_exps = [base, *experts]
+        anchor = self._anchor(all_exps)
+        yc = truth - anchor
+        if not self.use_bands:
+            x = np.stack([(exp - anchor).reshape(-1, 4) for exp in all_exps], axis=-1).transpose(1, 0, 2)
+            xt = x.transpose(0, 2, 1)
+            y = yc.reshape(-1, 4).T
+            self.gram[0] += weight * (xt @ x)
+            self.cross[0] += weight * (xt @ y[..., None])[..., 0]
+            return
+        exp_bands = [split_bands(exp - anchor, stamps) for exp in all_exps]
+        y_bands = split_bands(yc, stamps)
+        for band in range(4):
+            x = np.stack([eb[band].reshape(-1, 4) for eb in exp_bands], axis=-1).transpose(1, 0, 2)
+            xt = x.transpose(0, 2, 1)
+            y = y_bands[band].reshape(-1, 4).T
+            self.gram[band] += weight * (xt @ x)
+            self.cross[band] += weight * (xt @ y[..., None])[..., 0]
 
 
 class SimpleSimplexBlend:
@@ -188,6 +306,9 @@ def evaluate_ensemble(
     zero_penalty=0.35,
     zero_mix=0.70,
     zero_prior=0.10,
+    strict_channel_mask=False,
+    blend_mode="multiscale",
+    base_prior_weight=1.5,
     official_test=False,
     run_dir=None,
     csv_name="submission_meta.csv",
@@ -201,9 +322,31 @@ def evaluate_ensemble(
     if test_period:
         periods.append(test_period)
 
-    blender = MultiScaleBlend(
-        len(expert_specs), penalty=penalty, mix=mix, prior_weights=prior_weights, cap=cap
-    )
+    channel_masks = None
+    if strict_channel_mask or blend_mode != "multiscale":
+        channel_masks = np.ones((4, len(expert_specs)), dtype=np.float64)
+        for j, spec in enumerate(expert_specs):
+            if "channels" in spec:
+                channel_masks[:, j] = 0.0
+                channel_masks[spec["channels"], j] = 1.0
+
+    if blend_mode == "multiscale":
+        blender = MultiScaleBlend(
+            len(expert_specs), penalty=penalty, mix=mix, prior_weights=prior_weights, cap=cap, channel_masks=channel_masks
+        )
+    elif blend_mode in ("centered_simplex", "centered_band4"):
+        pw_exp = np.ones(len(expert_specs), dtype=np.float64) if prior_weights is None else np.asarray(prior_weights, dtype=np.float64)
+        pw_full = np.concatenate([[float(base_prior_weight)], pw_exp])
+        cm_full = np.concatenate([np.ones((4, 1), dtype=np.float64), channel_masks], axis=1)
+        blender = CenteredSimplexBlend(
+            len(expert_specs) + 1,
+            penalty=penalty,
+            prior_weights=pw_full,
+            channel_masks=cm_full,
+            use_bands=(blend_mode == "centered_band4"),
+        )
+    else:
+        raise ValueError(f"Unsupported blend_mode: {blend_mode}")
     zero_blender = (
         SimpleSimplexBlend(len(zero_specs), penalty=zero_penalty, mix=zero_mix, prior_total=zero_prior)
         if zero_specs
@@ -274,7 +417,9 @@ def evaluate_ensemble(
             save_fold(run_dir / "predictions" / f"{start}.npz", stamps, forecast)
             csv_path, rows = write_validated_csv(forecast, times[len(truth):], data_dir, run_dir, csv_name)
             report.update(csv=str(csv_path), csv_rows=int(rows), csv_sha256=file_sha256(csv_path))
-            report["final_band_weights"] = [blender.coefficients(b).tolist() for b in range(4)]
+            report["final_band_weights"] = [
+                blender.coefficients(b).tolist() for b in range(getattr(blender, "n_bands", 4))
+            ]
             if zero_blender is not None:
                 report["final_zero_weights"] = zero_blender.coefficients().tolist()
             break

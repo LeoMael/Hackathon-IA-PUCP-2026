@@ -158,13 +158,20 @@ def build_period_context(X_ctx, times_ctx, G_ctx, S_ctx, offsets, means):
 # Building blocks (MPS-optimized BatchNorm2d + exact separable spectral DCT)
 # ---------------------------------------------------------------------------
 
+def _norm2d(channels, norm="bn"):
+    if norm == "gn":
+        groups = 8 if channels % 8 == 0 else (4 if channels % 4 == 0 else 1)
+        return nn.GroupNorm(groups, channels)
+    return nn.BatchNorm2d(channels)
+
+
 class ResBlock2d(nn.Module):
-    def __init__(self, cin, cout, cond_dim=0, dropout=0.0):
+    def __init__(self, cin, cout, cond_dim=0, dropout=0.0, norm="bn"):
         super().__init__()
         self.c1 = nn.Conv2d(cin, cout, 3, padding=1, bias=False)
-        self.n1 = nn.BatchNorm2d(cout)
+        self.n1 = _norm2d(cout, norm)
         self.c2 = nn.Conv2d(cout, cout, 3, padding=1, bias=False)
-        self.n2 = nn.BatchNorm2d(cout)
+        self.n2 = _norm2d(cout, norm)
         self.skip = nn.Conv2d(cin, cout, 1, bias=False) if cin != cout else nn.Identity()
         self.drop = nn.Dropout2d(dropout) if dropout > 0 else nn.Identity()
         self.film = nn.Linear(cond_dim, 2 * cout) if cond_dim > 0 else None
@@ -223,11 +230,11 @@ class DCTSpectralConvNeXtBlock(nn.Module):
 class ConvNeXtBlock2d(nn.Module):
     """5x5 depthwise-separable ConvNeXt block with FiLM conditioning for wide topographic receptive field."""
 
-    def __init__(self, cin, cout, cond_dim=0, dropout=0.0):
+    def __init__(self, cin, cout, cond_dim=0, dropout=0.0, norm="bn"):
         super().__init__()
         self.proj_in = nn.Conv2d(cin, cout, 1, bias=False) if cin != cout else nn.Identity()
         self.dw = nn.Conv2d(cout, cout, kernel_size=5, padding=2, groups=cout, bias=False)
-        self.bn = nn.BatchNorm2d(cout)
+        self.bn = _norm2d(cout, norm)
         self.pw1 = nn.Conv2d(cout, 2 * cout, 1)
         self.pw2 = nn.Conv2d(2 * cout, cout, 1)
         self.drop = nn.Dropout2d(dropout) if dropout > 0 else nn.Identity()
@@ -246,13 +253,13 @@ class ConvNeXtBlock2d(nn.Module):
 class ASPPBottleneck(nn.Module):
     """Multi-scale dilated context pyramid at the U-Net bottleneck."""
 
-    def __init__(self, c):
+    def __init__(self, c, norm="bn"):
         super().__init__()
         mid = c // 2
-        self.b1 = nn.Sequential(nn.Conv2d(c, mid, 1, bias=False), nn.BatchNorm2d(mid), nn.GELU())
-        self.b2 = nn.Sequential(nn.Conv2d(c, mid, 3, padding=2, dilation=2, bias=False), nn.BatchNorm2d(mid), nn.GELU())
-        self.b3 = nn.Sequential(nn.Conv2d(c, mid, 3, padding=4, dilation=4, bias=False), nn.BatchNorm2d(mid), nn.GELU())
-        self.fuse = nn.Sequential(nn.Conv2d(3 * mid, c, 1, bias=False), nn.BatchNorm2d(c), nn.GELU())
+        self.b1 = nn.Sequential(nn.Conv2d(c, mid, 1, bias=False), _norm2d(mid, norm), nn.GELU())
+        self.b2 = nn.Sequential(nn.Conv2d(c, mid, 3, padding=2, dilation=2, bias=False), _norm2d(mid, norm), nn.GELU())
+        self.b3 = nn.Sequential(nn.Conv2d(c, mid, 3, padding=4, dilation=4, bias=False), _norm2d(mid, norm), nn.GELU())
+        self.fuse = nn.Sequential(nn.Conv2d(3 * mid, c, 1, bias=False), _norm2d(c, norm), nn.GELU())
 
     def forward(self, x):
         return x + self.fuse(torch.cat([self.b1(x), self.b2(x), self.b3(x)], dim=1))
@@ -261,7 +268,7 @@ class ASPPBottleneck(nn.Module):
 class ConvNeXtASPPUNet(nn.Module):
     """Large-kernel 5x5 ConvNeXt U-Net with ASPP bottleneck, 17x13 synoptic pyramid, and split thermo/wind heads."""
 
-    def __init__(self, c_local, c_syn, interp_mats, h=70, w=35, width=48, pos_ch=12, dropout=0.05):
+    def __init__(self, c_local, c_syn, interp_mats, h=70, w=35, width=48, pos_ch=12, dropout=0.05, norm="bn"):
         super().__init__()
         self.h, self.w = h, w
         w_lat, w_lon = interp_mats
@@ -272,22 +279,25 @@ class ConvNeXtASPPUNet(nn.Module):
 
         syn_ch = 24
         cond_dim = 96
-        self.syn_enc = SynopticEncoder(c_syn, hidden=64, out_ch=syn_ch, cond_dim=cond_dim)
+        self.syn_enc = SynopticEncoder(c_syn, hidden=64, out_ch=syn_ch, cond_dim=cond_dim, norm=norm)
 
         cin = c_local + syn_ch + pos_ch
-        self.stem = nn.Sequential(nn.Conv2d(cin, width, 3, padding=1, bias=False), nn.BatchNorm2d(width), nn.GELU())
-        self.e1 = nn.Sequential(ConvNeXtBlock2d(width, width, cond_dim=cond_dim), ConvNeXtBlock2d(width, width, cond_dim=cond_dim))
+        self.stem = nn.Sequential(nn.Conv2d(cin, width, 3, padding=1, bias=False), _norm2d(width, norm), nn.GELU())
+        self.e1 = nn.Sequential(
+            ConvNeXtBlock2d(width, width, cond_dim=cond_dim, norm=norm),
+            ConvNeXtBlock2d(width, width, cond_dim=cond_dim, norm=norm),
+        )
         self.down1 = nn.Conv2d(width, 2 * width, 3, stride=2, padding=1, bias=False)
-        self.e2 = nn.ModuleList([ConvNeXtBlock2d(2 * width, 2 * width, cond_dim=cond_dim, dropout=dropout) for _ in range(2)])
+        self.e2 = nn.ModuleList([ConvNeXtBlock2d(2 * width, 2 * width, cond_dim=cond_dim, dropout=dropout, norm=norm) for _ in range(2)])
         self.down2 = nn.Conv2d(2 * width, 4 * width, 3, stride=2, padding=1, bias=False)
-        self.e3 = nn.ModuleList([ConvNeXtBlock2d(4 * width, 4 * width, cond_dim=cond_dim, dropout=dropout) for _ in range(2)])
+        self.e3 = nn.ModuleList([ConvNeXtBlock2d(4 * width, 4 * width, cond_dim=cond_dim, dropout=dropout, norm=norm) for _ in range(2)])
         self.down3 = nn.Conv2d(4 * width, 5 * width, 3, stride=2, padding=1, bias=False)
-        self.e4 = ConvNeXtBlock2d(5 * width, 5 * width, cond_dim=cond_dim, dropout=dropout)
-        self.aspp = ASPPBottleneck(5 * width)
+        self.e4 = ConvNeXtBlock2d(5 * width, 5 * width, cond_dim=cond_dim, dropout=dropout, norm=norm)
+        self.aspp = ASPPBottleneck(5 * width, norm=norm)
 
-        self.d3 = ConvNeXtBlock2d(5 * width + 4 * width, 4 * width, cond_dim=cond_dim, dropout=dropout)
-        self.d2 = ConvNeXtBlock2d(4 * width + 2 * width, 2 * width, cond_dim=cond_dim)
-        self.d1 = ConvNeXtBlock2d(2 * width + width, width, cond_dim=cond_dim)
+        self.d3 = ConvNeXtBlock2d(5 * width + 4 * width, 4 * width, cond_dim=cond_dim, dropout=dropout, norm=norm)
+        self.d2 = ConvNeXtBlock2d(4 * width + 2 * width, 2 * width, cond_dim=cond_dim, norm=norm)
+        self.d1 = ConvNeXtBlock2d(2 * width + width, width, cond_dim=cond_dim, norm=norm)
         # Dedicated thermodynamic (RH, T) and wind (U, V) heads!
         self.head_thermo = nn.Sequential(nn.Conv2d(width, width, 3, padding=1), nn.GELU(), nn.Conv2d(width, 2, 1))
         self.head_wind = nn.Sequential(nn.Conv2d(width, width, 3, padding=1), nn.GELU(), nn.Conv2d(width, 2, 1))
@@ -321,7 +331,7 @@ class ConvNeXtASPPUNet(nn.Module):
 class ClassicPhysUNet(nn.Module):
     """Upgraded Y11-style MaxPool/ConvTranspose U-Net enriched with 17x13 synoptic stream and terrain physics."""
 
-    def __init__(self, c_local, c_syn, interp_mats, h=70, w=35, width=48, pos_ch=8, dropout=0.0):
+    def __init__(self, c_local, c_syn, interp_mats, h=70, w=35, width=48, pos_ch=8, dropout=0.0, norm="bn"):
         super().__init__()
         self.h, self.w = h, w
         w_lat, w_lon = interp_mats
@@ -332,8 +342,8 @@ class ClassicPhysUNet(nn.Module):
 
         def cblk(ci, co):
             return nn.Sequential(
-                nn.Conv2d(ci, co, 3, padding=1, bias=False), nn.BatchNorm2d(co), nn.GELU(),
-                nn.Conv2d(co, co, 3, padding=1, bias=False), nn.BatchNorm2d(co), nn.GELU(),
+                nn.Conv2d(ci, co, 3, padding=1, bias=False), _norm2d(co, norm), nn.GELU(),
+                nn.Conv2d(co, co, 3, padding=1, bias=False), _norm2d(co, norm), nn.GELU(),
             )
 
         syn_ch = 16
@@ -397,12 +407,12 @@ class SynopticDCTConvNeXt(nn.Module):
 class SynopticEncoder(nn.Module):
     """Encodes the full 17x13 Pacific-Andes-Amazon GFS field into spatial + global context."""
 
-    def __init__(self, cin, hidden=64, out_ch=24, cond_dim=96):
+    def __init__(self, cin, hidden=64, out_ch=24, cond_dim=96, norm="bn"):
         super().__init__()
         self.net = nn.Sequential(
-            ResBlock2d(cin, hidden),
-            ResBlock2d(hidden, hidden),
-            ResBlock2d(hidden, hidden),
+            ResBlock2d(cin, hidden, norm=norm),
+            ResBlock2d(hidden, hidden, norm=norm),
+            ResBlock2d(hidden, hidden, norm=norm),
         )
         self.proj = nn.Conv2d(hidden, out_ch, 1)
         self.cond = nn.Sequential(nn.Linear(2 * hidden, cond_dim), nn.SiLU(), nn.Linear(cond_dim, cond_dim))
@@ -421,7 +431,7 @@ class SynopticEncoder(nn.Module):
 class DualStreamResUNet(nn.Module):
     """Dual-Stream Synoptic (17x13) + High-Res Topographic (70x35) ResUNet with FiLM + Pixel Embeddings."""
 
-    def __init__(self, c_local, c_syn, interp_mats, h=70, w=35, width=48, pos_ch=12, dropout=0.05):
+    def __init__(self, c_local, c_syn, interp_mats, h=70, w=35, width=48, pos_ch=12, dropout=0.05, norm="bn"):
         super().__init__()
         self.h, self.w = h, w
         w_lat, w_lon = interp_mats
@@ -432,17 +442,17 @@ class DualStreamResUNet(nn.Module):
 
         syn_ch = 24
         cond_dim = 96
-        self.syn_enc = SynopticEncoder(c_syn, hidden=64, out_ch=syn_ch, cond_dim=cond_dim)
+        self.syn_enc = SynopticEncoder(c_syn, hidden=64, out_ch=syn_ch, cond_dim=cond_dim, norm=norm)
 
         cin = c_local + syn_ch + pos_ch
-        self.e1 = ResBlock2d(cin, width, cond_dim=cond_dim)
-        self.e2 = ResBlock2d(width, 2 * width, cond_dim=cond_dim, dropout=dropout)
-        self.e3 = ResBlock2d(2 * width, 4 * width, cond_dim=cond_dim, dropout=dropout)
-        self.e4 = ResBlock2d(4 * width, 6 * width, cond_dim=cond_dim, dropout=dropout)
+        self.e1 = ResBlock2d(cin, width, cond_dim=cond_dim, norm=norm)
+        self.e2 = ResBlock2d(width, 2 * width, cond_dim=cond_dim, dropout=dropout, norm=norm)
+        self.e3 = ResBlock2d(2 * width, 4 * width, cond_dim=cond_dim, dropout=dropout, norm=norm)
+        self.e4 = ResBlock2d(4 * width, 6 * width, cond_dim=cond_dim, dropout=dropout, norm=norm)
 
-        self.d3 = ResBlock2d(6 * width + 4 * width, 4 * width, cond_dim=cond_dim, dropout=dropout)
-        self.d2 = ResBlock2d(4 * width + 2 * width, 2 * width, cond_dim=cond_dim)
-        self.d1 = ResBlock2d(2 * width + width, width, cond_dim=cond_dim)
+        self.d3 = ResBlock2d(6 * width + 4 * width, 4 * width, cond_dim=cond_dim, dropout=dropout, norm=norm)
+        self.d2 = ResBlock2d(4 * width + 2 * width, 2 * width, cond_dim=cond_dim, norm=norm)
+        self.d1 = ResBlock2d(2 * width + width, width, cond_dim=cond_dim, norm=norm)
         self.head = nn.Sequential(nn.Conv2d(width, width, 3, padding=1), nn.SiLU(), nn.Conv2d(width, 4, 1))
 
     def forward(self, x_local, x_syn):
@@ -603,7 +613,7 @@ SYN_OFFSETS = [-24, -12, -6, -3, 0, 3, 6, 12, 24]
 MEAN_WINDOWS = [(-72, 0), (-24, 0), (0, 24)]
 
 
-def assemble_features(rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, stats, *, arch="dual"):
+def assemble_features(rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, stats, *, arch="dual", extra_ctx=None, extra_stats=None):
     """Assemble strictly normalized (x_local, x_syn) for given context row indices."""
     mu, sd, bias, bsd, tr_sd, s_mu, s_sd, x_mu, x_sd, phys_mu, phys_sd = stats
     H, W = static_ch.shape[1:]
@@ -657,7 +667,12 @@ def assemble_features(rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, s
     )[:, :, None, None] * np.ones((1, 1, H, W), dtype=np.float32)
     st = np.broadcast_to(static_ch[None], (n, *static_ch.shape))
 
-    x_local = np.concatenate([g_win, m, d_init, d_diff, d_mean, d_tr, phys, b_ch, st, time_feats], axis=1).astype(np.float32)
+    loc_parts = [g_win, m, d_init, d_diff, d_mean, d_tr, phys, b_ch, st, time_feats]
+    if extra_ctx is not None and extra_stats is not None:
+        e_mu, e_sd = extra_stats
+        e_arr = ((extra_ctx[rows] - e_mu) / e_sd).transpose(0, 3, 1, 2).astype(np.float32)
+        loc_parts.append(e_arr)
+    x_local = np.concatenate(loc_parts, axis=1).astype(np.float32)
 
     # Synoptic 17x13 tensor
     if arch in ("dual", "dct", "cnxt", "classic"):
@@ -677,10 +692,11 @@ def assemble_features(rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, s
     return x_local, x_syn
 
 
-def compute_stats(train_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx, dz_dx, dz_dy):
+def compute_stats(train_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx, dz_dx, dz_dy, wind_anchor=1.0):
     mu = G_ctx[train_rows].mean(axis=(0, 1, 2))
     sd = G_ctx[train_rows].std(axis=(0, 1, 2)) + 1e-6
-    res = Y_train[train_rows] - G_ctx[train_rows]
+    alpha = np.array([1.0, 1.0, wind_anchor, wind_anchor], dtype=np.float32)
+    res = Y_train[train_rows] - alpha * G_ctx[train_rows]
     utc_tr = ctx["utc"][train_rows]
     bias = np.stack(
         [res[utc_tr == h].mean(axis=0) if np.any(utc_tr == h) else res.mean(axis=0) for h in range(24)]
@@ -743,34 +759,44 @@ def pack_days(rows, x_loc, x_syn, ctx, y_norm=None, sw=None):
     return xl, xs, valid, row_map, yl, swd
 
 
-def kaggle_hybrid_loss(out, target, w_sample, rsd_t, clim_t, mode="hybrid"):
-    """Exact Kaggle normalized RMSE / MSE / hybrid loss."""
+def kaggle_hybrid_loss(out, target, w_sample, rsd_t, clim_t, mode="hybrid", var_weights=None):
+    """Exact Kaggle normalized RMSE / MSE / hybrid loss with optional per-variable weighting."""
     sq_phys = ((out - target) * rsd_t) ** 2
     axes = tuple(i for i in range(sq_phys.ndim) if i != sq_phys.ndim - 3)
     w_sum = w_sample.sum().clamp_min(1e-6) * sq_phys.shape[-2] * sq_phys.shape[-1]
     mse_v = (sq_phys * w_sample).sum(dim=axes) / w_sum
     rmse_norm = torch.sqrt(mse_v + 1e-6) / clim_t
     mse_norm = mse_v / (clim_t ** 2)
-    if mode == "rmse":
-        return rmse_norm.mean()
-    if mode == "mse":
-        return mse_norm.mean()
-    return 0.55 * rmse_norm.mean() + 0.45 * mse_norm.mean()
+    per_v = rmse_norm if mode == "rmse" else (mse_norm if mode == "mse" else 0.55 * rmse_norm + 0.45 * mse_norm)
+    if var_weights is not None:
+        return (per_v * var_weights).sum() / var_weights.sum()
+    return per_v.mean()
 
 
-def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, interp_mats, cfg, seed, device, arch="dual"):
+def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, interp_mats, cfg, seed, device, arch="dual", extra_ctx=None):
     torch.manual_seed(seed)
     np.random.seed(seed)
-    stats, res_c, rsd = compute_stats(train_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx, dz_dx, dz_dy)
+    wa = float(cfg.get("wind_anchor", 1.0))
+    alpha = np.array([1.0, 1.0, wa, wa], dtype=np.float32)
+    stats, res_c, rsd = compute_stats(train_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx, dz_dx, dz_dy, wind_anchor=wa)
     bias = stats[2]
+    extra_stats = None
+    if extra_ctx is not None:
+        e_mu = extra_ctx[train_rows].mean(axis=(0, 1, 2), keepdims=True)
+        e_sd = extra_ctx[train_rows].std(axis=(0, 1, 2), keepdims=True) + 1e-6
+        extra_stats = (e_mu, e_sd)
 
-    xl_tr, xs_tr = assemble_features(train_rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, stats, arch=arch)
-    xl_q, xs_q = assemble_features(query_rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, stats, arch=arch)
+    xl_tr, xs_tr = assemble_features(train_rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, stats, arch=arch, extra_ctx=extra_ctx, extra_stats=extra_stats)
+    xl_q, xs_q = assemble_features(query_rows, G_ctx, X_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, stats, arch=arch, extra_ctx=extra_ctx, extra_stats=extra_stats)
     y_tr = (res_c / rsd).transpose(0, 3, 1, 2).astype(np.float32)
 
+    utc_tr = ctx["utc"][train_rows]
     age = ctx["ah"][train_rows] - ctx["ah"][train_rows].max()
     sw = np.exp2(age / (24.0 * cfg["recency_days"])) if cfg["recency_days"] else np.ones(len(train_rows))
-    sw = sw * np.where(ctx["utc"][train_rows] % 3 == 0, 1.15, 0.95)
+    sw = sw * np.where(utc_tr % 3 == 0, 1.15, 0.95)
+    if cfg.get("non_zero_only", False):
+        keep = utc_tr != 0
+        xl_tr, xs_tr, y_tr, sw, utc_tr = xl_tr[keep], xs_tr[keep], y_tr[keep], sw[keep], utc_tr[keep]
     sw = (sw / sw.mean()).astype(np.float32)
 
     xl_tr_t = torch.from_numpy(xl_tr)
@@ -784,8 +810,11 @@ def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx,
         "cnxt": ConvNeXtASPPUNet,
         "classic": ClassicPhysUNet,
     }[arch]
-    model = cls(xl_tr.shape[1], xs_tr.shape[1], interp_mats, width=cfg["width"], dropout=cfg["dropout"]).to(device)
-    ema = cls(xl_tr.shape[1], xs_tr.shape[1], interp_mats, width=cfg["width"], dropout=cfg["dropout"]).to(device)
+    m_kw = dict(width=cfg["width"], dropout=cfg["dropout"])
+    if arch in ("dual", "cnxt", "classic"):
+        m_kw["norm"] = cfg.get("norm", "bn")
+    model = cls(xl_tr.shape[1], xs_tr.shape[1], interp_mats, **m_kw).to(device)
+    ema = cls(xl_tr.shape[1], xs_tr.shape[1], interp_mats, **m_kw).to(device)
     ema.load_state_dict(model.state_dict())
 
     opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=cfg["wd"])
@@ -793,6 +822,9 @@ def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx,
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=cfg["lr"], total_steps=steps, pct_start=0.15)
     rsd_t = torch.tensor(rsd, device=device).view(1, 4, 1, 1)
     clim_t = torch.tensor(CLIM_RMSE, device=device)
+    ww = float(cfg.get("wind_weight", 1.0))
+    var_w_t = torch.tensor([1.0, 1.0, ww, ww], device=device) if ww != 1.0 else None
+    mixup_a = float(cfg.get("mixup", 0.0))
 
     for ep in range(1, cfg["epochs"] + 1):
         t_ep = time.time()
@@ -802,6 +834,8 @@ def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx,
         n_b = 0
         for b in range(0, len(xl_tr), cfg["batch"]):
             idx = perm[b : b + cfg["batch"]]
+            if len(idx) < 2:
+                continue
             xb = xl_tr_t[idx].to(device)
             sb = xs_tr_t[idx].to(device)
             if cfg.get("noise", 0.0) > 0:
@@ -809,9 +843,22 @@ def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx,
                 sb = sb + cfg["noise"] * torch.randn_like(sb)
             yb = y_tr_t[idx].to(device)
             wb = sw_t[idx].to(device).view(-1, 1, 1, 1)
+            if mixup_a > 0 and len(idx) >= 4 and np.random.rand() < 0.55:
+                hb = utc_tr[idx.numpy()]
+                partner = np.arange(len(idx))
+                for hv in np.unique(hb):
+                    mh = np.flatnonzero(hb == hv)
+                    if len(mh) >= 2:
+                        partner[mh] = np.roll(mh, 1)
+                rp = torch.from_numpy(partner).to(device)
+                lam = float(np.random.beta(mixup_a, mixup_a))
+                xb = lam * xb + (1.0 - lam) * xb[rp]
+                sb = lam * sb + (1.0 - lam) * sb[rp]
+                yb = lam * yb + (1.0 - lam) * yb[rp]
+                wb = lam * wb + (1.0 - lam) * wb[rp]
             with torch.autocast(device.type, dtype=torch.bfloat16, enabled=cfg.get("amp", False) and device.type in ("cuda", "mps")):
                 out = model(xb, sb)
-            loss = kaggle_hybrid_loss(out.float(), yb, wb, rsd_t, clim_t, mode=cfg.get("loss", "hybrid"))
+            loss = kaggle_hybrid_loss(out.float(), yb, wb, rsd_t, clim_t, mode=cfg.get("loss", "hybrid"), var_weights=var_w_t)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
@@ -834,6 +881,36 @@ def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx,
             print(f"    [{arch} s={seed}] ep {ep:02d}/{cfg['epochs']} loss={tot_loss/n_b:.4f} ({time.time()-t_ep:.1f}s)", flush=True)
 
     ema.eval()
+    ckpt_dir = cfg.get("save_ckpt_dir")
+    if ckpt_dir is not None and cfg.get("is_test_period", False):
+        ckpt_path = Path(ckpt_dir) / f"{arch}_s{seed}.pt"
+        ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        stat_names = ("mu", "sd", "bias", "bsd", "tr_sd", "s_mu", "s_sd", "x_mu", "x_sd", "phys_mu", "phys_sd")
+        ckpt = {
+            "arch": arch,
+            "seed": int(seed),
+            "c_local": int(xl_tr.shape[1]),
+            "c_syn": int(xs_tr.shape[1]),
+            "width": int(cfg["width"]),
+            "dropout": float(cfg["dropout"]),
+            "norm": cfg.get("norm", "bn"),
+            "advection": bool(cfg.get("advection", False)),
+            "add_solar": bool(cfg.get("add_solar", False)),
+            "wind_anchor": float(wa),
+            "local_offsets": list(LOCAL_OFFSETS),
+            "syn_offsets": list(SYN_OFFSETS),
+            "mean_windows": [list(w) for w in MEAN_WINDOWS],
+            "rsd": rsd.astype(np.float32),
+            "stats": {k: (np.asarray(v, dtype=np.float32) if not np.isscalar(v) else float(v)) for k, v in zip(stat_names, stats)},
+            "extra_stats": (
+                {"e_mu": extra_stats[0].astype(np.float32), "e_sd": extra_stats[1].astype(np.float32)}
+                if extra_stats is not None
+                else None
+            ),
+            "state_dict": {k: v.detach().cpu() for k, v in ema.state_dict().items()},
+        }
+        torch.save(ckpt, ckpt_path)
+        print(f"    Saved checkpoint: {ckpt_path} ({ckpt_path.stat().st_size / 1e6:.1f} MB)", flush=True)
     preds = []
     xl_q_t = torch.from_numpy(xl_q)
     xs_q_t = torch.from_numpy(xs_q)
@@ -842,7 +919,7 @@ def fit_predict_frame(train_rows, query_rows, G_ctx, Y_train, X_ctx, S_ctx, ctx,
             o = ema(xl_q_t[b : b + 64].to(device), xs_q_t[b : b + 64].to(device)).float().cpu().numpy()
             preds.append(o)
     out = np.concatenate(preds, axis=0)
-    pred = G_ctx[query_rows] + bias[ctx["utc"][query_rows]] + out.transpose(0, 2, 3, 1) * rsd
+    pred = alpha * G_ctx[query_rows] + bias[ctx["utc"][query_rows]] + out.transpose(0, 2, 3, 1) * rsd
     pred[..., 0] = np.clip(pred[..., 0], 0.0, 100.0)
     return pred.astype(np.float32)
 
@@ -980,11 +1057,20 @@ def main():
     parser.add_argument("--wd", type=float, default=2e-4)
     parser.add_argument("--dropout", type=float, default=0.05)
     parser.add_argument("--noise", type=float, default=0.0)
+    parser.add_argument("--mixup", type=float, default=0.0)
+    parser.add_argument("--wind-weight", type=float, default=1.0)
+    parser.add_argument("--wind-anchor", type=float, default=1.0)
+    parser.add_argument("--non-zero-only", action="store_true")
+    parser.add_argument("--norm", choices=("bn", "gn"), default="bn")
+    parser.add_argument("--advection", action="store_true")
+    parser.add_argument("--add-solar", action="store_true")
     parser.add_argument("--amp", action="store_true")
     parser.add_argument("--loss", choices=("hybrid", "rmse", "mse"), default="hybrid")
     parser.add_argument("--recency-days", type=float, default=45.0)
     parser.add_argument("--include-test", action="store_true")
     parser.add_argument("--only", nargs="*", help="Only run specified period starts.")
+    parser.add_argument("--save-ckpt-dir", type=Path, default=None, help="Save final official-test .pt weights + stats here.")
+    parser.add_argument("--force-test-ckpt", action="store_true", help="Re-run official test period even if .npz exists to export .pt.")
     args = parser.parse_args()
 
     device = get_device()
@@ -1012,6 +1098,26 @@ def main():
     S_all = build_synoptic_base(raw)
     static_ch, dz_dx, dz_dy = build_static_terrain(dem, grid["wrf_lats"], grid["wrf_lons"])
 
+    extra_all = None
+    extra_parts = []
+    if args.advection:
+        from train.cross_attn_unet import interp_shifted_gfs
+
+        extra_parts.extend([
+            interp_shifted_gfs(raw, grid, +0.25, 0.0) - G_all,
+            interp_shifted_gfs(raw, grid, -0.25, 0.0) - G_all,
+            interp_shifted_gfs(raw, grid, 0.0, +0.25) - G_all,
+            interp_shifted_gfs(raw, grid, 0.0, -0.25) - G_all,
+        ])
+    if args.add_solar:
+        from train.cross_attn_unet import build_solar_geometry
+
+        grid_dem = {**grid, "dem": dem}
+        extra_parts.append(build_solar_geometry(abs_hours(times), grid_dem))
+    if extra_parts:
+        extra_all = np.concatenate(extra_parts, axis=-1).astype(np.float32)
+        print(f"Extra local channels enabled: {extra_all.shape[-1]} ch", flush=True)
+
     periods = list(zip(ROLLING_BOUNDARIES, ROLLING_BOUNDARIES[1:]))
     if args.include_test and test_period:
         periods.append(test_period)
@@ -1024,9 +1130,17 @@ def main():
         wd=args.wd,
         dropout=args.dropout,
         noise=args.noise,
+        mixup=args.mixup,
+        wind_weight=args.wind_weight,
+        wind_anchor=args.wind_anchor,
+        non_zero_only=args.non_zero_only,
+        norm=args.norm,
+        advection=args.advection,
+        add_solar=args.add_solar,
         amp=args.amp,
         loss=args.loss,
         recency_days=args.recency_days,
+        save_ckpt_dir=str(args.save_ckpt_dir.resolve()) if args.save_ckpt_dir else None,
     )
     fn = {
         "dual": fit_predict_dual,
@@ -1046,12 +1160,13 @@ def main():
         train_mask, query_mask = split_rows(times, start, end)
         stamps = times[query_mask]
 
-        if out_path.exists():
+        if out_path.exists() and not (is_test and args.force_test_ckpt):
             with np.load(out_path) as z:
                 assert np.array_equal(z["times"], stamps)
                 pred = z["predictions"]
             msg = f"{start}: cached"
         else:
+            cfg["is_test_period"] = bool(is_test)
             t0 = time.time()
             # Strictly restrict GFS context to times < end!
             ctx_mask = times < end
@@ -1066,9 +1181,11 @@ def main():
             ctx = build_period_context(raw_ctx, times_ctx, G_ctx, S_ctx, LOCAL_OFFSETS, MEAN_WINDOWS)
 
             seed_preds = []
+            extra_ctx = extra_all[ctx_mask] if extra_all is not None else None
             for s in args.seeds:
                 ts = time.time()
-                sp = fn(train_rows, query_rows, G_ctx, truth, raw_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, interp_mats, cfg, s, device)
+                kw = {"extra_ctx": extra_ctx} if args.arch in ("dual", "dct", "cnxt", "classic") else {}
+                sp = fn(train_rows, query_rows, G_ctx, truth, raw_ctx, S_ctx, ctx, static_ch, dz_dx, dz_dy, interp_mats, cfg, s, device, **kw)
                 if not is_test:
                     sk_s, _ = skill_score(sp, truth[np.flatnonzero(query_mask)])
                     print(f"  {start} seed={s} ({time.time()-ts:.1f}s): skill={sk_s:.5f}", flush=True)
