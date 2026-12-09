@@ -2532,3 +2532,33 @@ RMSE agregado de la mezcla con Y11: `8.37796 / 0.78579 / 1.51950 / 1.38188`. Por
 ### Y11 · Envío a Kaggle y resultado público
 
 **Kaggle: 0.51764 público**, envío `59510685` (`submission_nnmix.csv`, 7 dic 2026), estado `COMPLETE`. Mejora de **+0.00251** frente a E250 (`0.51513`), en línea con la ganancia local (**+0.00286** en 439 horas). El público siguió a la validación local, como en E203, E232 y E250. SHA-256 del CSV: `1212d36208ec53b15c8455012f10e9e7508db70c6c4ba719cedf2493912f0bf8`. Se usó un único envío.
+
+### E260 · Estado físico solapado, 00 UTC físico y ensamble neuronal sinóptico-topográfico de 3 arquitecturas
+
+**Kaggle: 0.52304 público**, envío `59559846` (`submission_e260.csv`, 8 dic 2026), estado `COMPLETE` — puesto **#9** en el tablero público. Se realizó un único envío autorizado. Mejora de **+0.00791** frente a E250 (`0.51513`) y **+0.00307** frente a Y17 (`0.51997`, envío `59551360` en la rama `feat/y17-e250-experts`). El CSV de 646 800 filas pasó `train/check_submission.py` con SHA-256 `8e8b4aef940578396f65a436494e594d31eb378223354993ca55c23e6d4a9929`.
+
+En las mismas 439 horas de validación cronológica estricta (WRF estrictamente anterior al inicio de cada bloque y contexto GFS `< fin` del bloque), **E260 alcanzó 0.517939**, frente a **0.512070** de E250 (**+0.005869**, 4/4 bloques y 8/8 horas UTC) y **0.517534** de Y17. El mayor avance volvió a darse en la última ventana de junio, la más próxima a la estación seca de julio–agosto (`0.500265 → 0.510820`, **+0.010555**). En 2 000 remuestreos pareados circulares de tres fechas consecutivas por bloque (semilla 260), el intervalo descriptivo 95 % de la ganancia sobre E250 fue **`+0.00456 a +0.00727`** (`P > 0 = 100 %`).
+
+| Bloque UTC de 2024 (fin excluido) | Horas | E250 | Física pura (`MegaState+00z`) | **E260** | RMSE RH (%) | T (K) | U (m/s) | V (m/s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 5–19 may | 111 | 0.499229 | 0.502370 | **0.502591** | 7.9444 | 0.8245 | 1.5885 | 1.4276 |
+| 19 may–2 jun | 104 | 0.527356 | 0.529190 | **0.533041** | 8.6916 | 0.7344 | 1.4740 | 1.2922 |
+| 2–16 jun | 112 | 0.524150 | 0.526290 | **0.527904** | 8.3071 | 0.7790 | 1.4804 | 1.3167 |
+| 16 jun–1 jul | 112 | 0.500265 | 0.504730 | **0.510820** | 8.0183 | 0.7650 | 1.5226 | 1.4644 |
+| **Agregado E260** | **439** | **0.512070** | **0.515025** | **0.517939** | **8.23791** | **0.77706** | **1.51767** | **1.37852** |
+
+Skill de E260 por hora UTC (vs E250): `00` **0.91015** (`0.90598`), `03` **0.54090** (`0.53532`), `06` **0.48495** (`0.47819`), `09` **0.45853** (`0.45116`), `12` **0.46090** (`0.45597`), `15` **0.52238** (`0.51668`), `18` **0.52222** (`0.51499`), `21` **0.42917** (`0.42388`).
+
+**Qué cambió.**
+1. **Expertos de espacio de estados sin bordes duros y física ampliada** (`train/state_experts.py`): se reemplazaron las divisiones rígidas 5×3 por mosaicos solapados con ventana cosenoidal suave (`overlap` y `overlap_fine`), se incorporaron canales físicos faltantes en GFS (vorticidad real, presión de vapor por Clausius-Clapeyron, gradientes horizontales de `T` y `RH`, régimen de flujo zonal del este), se separaron los subespacios WRF termodinámicos (`RH, T`) de los de viento (`U, V`) y por variable (`var_split`), y se combinaron con expertos agudos de menor ruido de observación (`0.20/0.25`) y particiones diversas (`4×2`, `7×4`, desplazadas). Solo la pata física + `midnight_v2` (sin redes) alcanzó **0.515025** (+0.002955 sobre E250).
+2. **Especialista físico de 00 UTC** (`train/midnight_expert.py`): regresión ridge ponderada por recencia (`hl=22 d`) con presión de vapor y tendencias bilaterales (`-3, -1, +1, +3, +6 h`) alrededor de las 00 UTC; junto con el ensamble neuronal llevó 00 UTC de `0.90598` a **0.91015**.
+3. **Ensamble neuronal sinóptico-topográfico de 3 arquitecturas** (`train/st_unet.py`, 7 modelos en total sobre MPS): a diferencia de las U-Nets previas (solo GFS interpolado), las tres arquitecturas integran un codificador CNN sobre la grilla sinóptica completa GFS `17×13` (proyectado bilinealmente con exactitud matricial + modulación FiLM), geometría del terreno a 3 km (`dem`, pendientes, TPI 3/9, laplaciano, forzamiento orográfico `u·∂z/∂x + v·∂z/∂y`, viento paralelo a ladera), embeddings aprendidos por celda, contexto horario `[-24..+24 h]` + ancla de 00 UTC y pérdida alineada con el *skill* de Kaggle. Las 7 redes (`ClassicPhysUNet` ×3: `0.47933`, `DualStreamResUNet` ×2: `0.47783`, `ConvNeXtASPPUNet` ×2 con cabezales separados termo/viento: `0.48126`) lograron **0.49107** solas en 439 h (**0.49137** balanceadas 1/3 por arquitectura, +0.0130 sobre las 5 semillas de Y11).
+4. **Mezcla cronológica conjunta por bandas DCT** (`train/meta_blend.py`, `train/predict_e260.py`): `MultiScaleBlend` convexo sobre simplex con 5 grupos ortogonales (`super_reg`, `super_loc`, `varsplit_phys`, `nn7_3arch` y `wind_spec_uv` enmascarado estrictamente a `U, V`), más `SimpleSimplexBlend` para las 00 UTC (`midnight_v2` + `nn7_00z`). Todos los pesos se aprenden exclusivamente con bloques pasados ya terminados.
+
+**Descartado durante la exploración:**
+- Kernels RBF + circulación solapados (`train/kernel_experts.py`): `0.4386` solos, `−0.00012` sobre `MegaState` (redundantes con la base E232).
+- Operador espectral 2D DCT + ConvNeXt (`arch="dct"`): `0.4544` en junio; sobre `MegaState + Dual` empeoró (`0.51009 → 0.50965`) porque suaviza gradientes topográficos bruscos.
+- U-Net de ciclo completo 24 h (`arch="stday"` en `fp16`): subconvergió (`0.400` en junio) por pocos pasos por época e inestabilidad `fp16`.
+- `Direct80` o `MOS` añadidos directamente a `Joint4` sin enmascarar: `WindSpec` completo dañó `RH/T` (`−0.00055`), mientras que enmascarado solo a `U, V` (`wind_spec_uv`) mejoró a `0.517939`.
+
+**Reproducción:** `python3 -m train.predict_e260 --data-dir ../data --base-dir outputs --run-dir outputs/e260-kaggle --official-test` (requiere los artefactos cacheados en `outputs/{state-experts,midnight-v2,nn-*,y-cache/experts,e186-aligned,e232-aligned,e232-kaggle,v5-wind-2fold,e203-kaggle}`). Todos los 39 tests unitarios pasan (`python3 -m unittest discover -s tests`).
