@@ -60,29 +60,43 @@ def _predecir_provisional(X):
 
 
 def _pesos():
-    return sorted(MODELOS.glob("*.pt"))
+    """Archivos de pesos que usa el servidor: las redes ONNX si existen, si no los .pt."""
+    onnx = sorted((MODELOS / "onnx").glob("*.onnx"))
+    return onnx or sorted(MODELOS.glob("*.pt"))
+
+
+def _static():
+    g = cargar_grilla()
+    return {"wrf_lats": g["lats"], "wrf_lons": g["lons"], "gfs_lats": g["gfs_lats"],
+            "gfs_lons": g["gfs_lons"], "dem": g["dem"]}
 
 
 @lru_cache(maxsize=1)
 def _real():
-    """Carga las redes una sola vez. None si no hay pesos, falta torch o se pidió el provisional."""
+    """Carga las redes una sola vez. Prefiere ONNX (liviano, sin torch); si no, torch; si no, None."""
     if os.environ.get("ROYA_MODELO") == "provisional" or not _pesos():
         return None
+    if str(RAIZ) not in sys.path:
+        sys.path.insert(0, str(RAIZ))
+    hilos = max(1, min(4, os.cpu_count() or 1))
+    if list((MODELOS / "onnx").glob("*.onnx")):
+        try:
+            from models.inference_onnx import load_models, predict_from_gfs
+            modelos = load_models(MODELOS / "onnx", threads=hilos)
+            return lambda X, t, filas: predict_from_gfs(X, t, _static(), models=modelos, rows=filas, batch_size=4)
+        except ImportError as e:
+            print(f"onnxruntime no disponible ({e}); se prueba con torch.", flush=True)
     try:
-        if str(RAIZ) not in sys.path:
-            sys.path.insert(0, str(RAIZ))
         import torch
-        torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+        torch.set_num_threads(hilos)
         from models.inference import load_checkpoints, predict_from_gfs
     except ImportError as e:
         print(f"Modelo real no disponible ({e}); se usa el provisional.", flush=True)
         return None
-    g = cargar_grilla()
-    static = {"wrf_lats": g["lats"], "wrf_lons": g["lons"], "gfs_lats": g["gfs_lats"],
-              "gfs_lons": g["gfs_lons"], "dem": g["dem"]}
-    grid = {k: static[k] for k in ("wrf_lats", "wrf_lons", "gfs_lats", "gfs_lons")}
-    ckpts = load_checkpoints(models_dir=MODELOS, static=grid, device="cpu")
-    return predict_from_gfs, static, ckpts
+    st = _static()
+    ckpts = load_checkpoints(models_dir=MODELOS, static={k: st[k] for k in ("wrf_lats", "wrf_lons", "gfs_lats", "gfs_lons")},
+                             device="cpu")
+    return lambda X, t, filas: predict_from_gfs(X, t, st, checkpoints=ckpts, device="cpu", batch_size=16, rows=filas)
 
 
 def usa_modelo_real():
@@ -95,10 +109,7 @@ def predecir(X, times, desde=0):
     real = _real()
     if real is None:
         return _predecir_provisional(X[desde:])
-    predict_from_gfs, static, ckpts = real
-    filas = np.arange(desde, len(X))
-    return predict_from_gfs(X, [str(t) for t in times], static, checkpoints=ckpts, device="cpu",
-                            batch_size=16, rows=filas)
+    return real(X, [str(t) for t in times], np.arange(desde, len(X)))
 
 
 def _sha256(path):
@@ -118,7 +129,7 @@ def info():
                 "sha256": " · ".join(f"{p.name}: {_sha256(p)[:16]}…" for p in pesos),
                 "descripcion": "Ensamble de 3 redes U-Net del equipo (ConvNeXt, Dual y Classic), entrenadas con "
                                "la data oficial de la competencia; es la familia de redes del modelo final "
-                               "E270/E276 (0,52456 en Kaggle). Corre sobre el GFS actual en CPU."}
+                               "E270/E276 (0,52456 en Kaggle). Corre sobre el GFS actual en CPU (redes exportadas a ONNX, mismos resultados que con PyTorch)."}
     return {"provisional": True, "archivo": None, "sha256": None,
             "descripcion": "Sustituto provisional: GFS interpolado a 3 km + corrección de temperatura por altura. "
                            "No es el modelo de la submission de Kaggle."}

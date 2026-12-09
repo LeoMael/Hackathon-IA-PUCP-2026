@@ -130,9 +130,12 @@ solo desde la hora actual. En CPU tarda ~12 s para 122 h. `train/cross_attn_unet
 se reconstruyó porque no estaba en el repo; con la convención usada las redes reproducen junio de 2024
 (RMSE RH 4,0 · T 0,51 · U 0,84 · V 0,71, dentro de la muestra de entrenamiento).
 
-Requiere `torch` (ver `app/requirements-modelo.txt`). Sin torch, sin pesos o con `ROYA_MODELO=provisional`
-usa el **sustituto provisional** (GFS interpolado + corrección de temperatura por altura) y la interfaz lo avisa.
-**Ojo con la memoria:** con torch el servidor usa ~0,9–1,1 GB de RAM; el plan gratuito de Render (512 MB) no alcanza.
+En el servidor las redes corren con **onnxruntime** (`models/inference_onnx.py`, redes exportadas a
+`models/onnx/` con `python -m models.export_onnx`): mismos resultados que PyTorch (diferencia máx. 3e-5),
+sin instalar torch, con un pico de ~330 MB de RAM, así que entra en el plan gratuito de Render (512 MB).
+Si no hay `models/onnx/`, usa los `.pt` con torch (`app/requirements-modelo.txt`, ~1 GB de RAM). Sin
+ninguno de los dos, o con `ROYA_MODELO=provisional`, usa el **sustituto provisional** y la interfaz lo avisa.
+Si se reentrenan las redes, hay que volver a correr `python -m models.export_onnx`.
 
 ### Contrato de `/api/pronostico`
 
