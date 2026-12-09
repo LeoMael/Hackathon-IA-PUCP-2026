@@ -1,12 +1,17 @@
-numpy>=2.0.0
-scipy>=1.13.0
-pandas>=2.2.0
-scikit-learn>=1.5.0
-matplotlib>=3.9.0
-requests>=2.31.0
-tqdm>=4.66.0
-torch>=2.3.0
-jupyter>=1.0.0
-pyyaml>=6.0
-fastapi>=0.115.0
-uvicorn>=0.30.0
+# Dependencias para entrenamiento, reproducción (train/submission_notebook.ipynb) y desarrollo local.
+# Versiones fijadas y probadas con Python 3.11 (alineadas con app/requirements.txt).
+numpy==2.4.6
+scipy==1.17.1
+pandas==3.0.3
+scikit-learn==1.9.0
+matplotlib==3.10.9
+requests==2.34.2
+tqdm==4.68.2
+torch==2.12.0
+nbformat==5.10.4
+nbconvert==7.17.1
+ipykernel==7.2.0
+pyyaml==6.0.3
+fastapi==0.165.2
+uvicorn==0.56.0
+onnxruntime==1.31.1

@@ -130,10 +130,10 @@ Archivos esperados en `data/`: `train.npz`, `test.npz`, `static.npz` y `sample_s
 ## 7. Entrenamiento e historial de experimentos (`train/`)
 
 ```bash
-jupyter notebook train/starter_notebook.ipynb
+jupyter notebook train/submission_notebook.ipynb
 ```
 
-La versión final reproducible (con semillas fijas, rutas relativas y salidas guardadas) se consolidará en `train/submission_notebook.ipynb` y sus pesos en `models/`.
+La versión final reproducible (con semillas fijas, rutas relativas, pruebas unitarias, validación de pesos en `models/` y salidas/gráficos guardados) está en [`train/submission_notebook.ipynb`](train/submission_notebook.ipynb) y sus pesos de producción en `models/`. Para referencia inicial, se conserva `train/starter_notebook.ipynb`.
 
 ### Punto de partida: el `v5` del equipo
 
@@ -351,10 +351,10 @@ El mismo evaluador histórico admite `--family direct --inner-folds 1` para medi
 
 - [x] `README.md` del producto: qué hace y para quién, cómo ejecutarlo, integrantes.
 - [x] Link al video pitch en este README.
-- [ ] `train/submission_notebook.ipynb` reproducible de principio a fin con salidas guardadas. Hoy la reproducción es `python -m train.predict_e276` (ver [El modelo](#3-el-modelo)).
+- [x] `train/submission_notebook.ipynb` reproducible de principio a fin con semillas fijas, rutas relativas y salidas guardadas (reproduce E260 → E270 → E274 → E276 con el mismo SHA-256 del envío `59582878` y verifica los pesos en `models/`).
 - [x] Pesos en `models/`: las 3 redes de producción de E276 (`.pt` y `onnx/`).
 - [x] Producto en `app/` que carga esos pesos, desplegado en https://roya-3k.onrender.com.
-- [ ] `requirements.txt` con versiones fijas (la app ya las fija en `app/requirements.txt`).
+- [x] `requirements.txt` con versiones fijas (alineado con `app/requirements.txt`).
 - [x] Sin claves de API en el código.
 - [x] `REPORTE_PRODUCTO.md` completo.
 
