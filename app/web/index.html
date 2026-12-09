@@ -118,11 +118,11 @@
       </div>
       <div class="columnas">
         <div>
-          <p>El núcleo del producto es el modelo de downscaling del equipo: GFS de 27 km a WRF de 3 km para humedad relativa, temperatura y las dos componentes del viento. La app está preparada para cargar <b>los pesos de la submission final</b> (en “Validación y límites” se ven el archivo y su huella SHA-256). <b>Mientras se conecta</b>, la capa de 3 km usa un sustituto provisional (el global interpolado con la temperatura corregida por altura) y la app lo avisa en pantalla.</p>
+          <p>El núcleo del producto es el modelo de downscaling del equipo: GFS de 27 km a WRF de 3 km para humedad relativa, temperatura y las dos componentes del viento. La capa de 3 km la calcula un <b>ensamble de 3 redes U-Net del equipo</b>, entrenadas con la data oficial: es la familia de redes del modelo final E270/E276. Corre sobre el pronóstico global de hoy (en “Validación y límites” se ven los archivos y sus huellas SHA-256). Si el servidor no puede cargar las redes, usa un sustituto provisional y lo avisa en pantalla.</p>
           <p>El riesgo usa el error del modelo: cuando la humedad está a menos de 8,5 % del umbral (el error típico de humedad), la parcela queda como <b>“revisar campo”</b> en vez de dar una orden. La dirección del viento solo se usa con 3 m/s o más.</p>
         </div>
         <div class="cifras">
-          <div class="cifra destacada"><b>0,52304</b><span>mejor puntaje público del equipo en Kaggle (8 de diciembre de 2026)</span></div>
+          <div class="cifra destacada"><b>0,52456</b><span>mejor puntaje público del equipo en Kaggle (E276, 8 de diciembre de 2026)</span></div>
           <div class="cifra"><b>17 × 13 → 70 × 35</b><span>de la grilla global a la de 3 km, cada hora</span></div>
           <div class="cifra"><b>~221</b><span>consultas a Open-Meteo por pronóstico, una vez cada 3 h, nunca por usuario</span></div>
         </div>

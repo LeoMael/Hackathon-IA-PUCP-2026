@@ -75,8 +75,12 @@ def load_checkpoints(models_dir=None, static=None, device=None):
     return loaded
 
 
-def predict_from_gfs(X, times, static, *, models_dir=None, checkpoints=None, device=None, batch_size=64):
-    """Predict 3 km fields `(H, 70, 35, 4)` from hourly GFS `(H, 17, 13, 4)` and UTC timestamps."""
+def predict_from_gfs(X, times, static, *, models_dir=None, checkpoints=None, device=None, batch_size=64, rows=None):
+    """Predict 3 km fields `(H, 70, 35, 4)` from hourly GFS `(H, 17, 13, 4)` and UTC timestamps.
+
+    `rows` (optional) selects the hours to predict; the other hours are used only as context
+    (past and future GFS). Features are assembled per batch to keep memory low on small servers.
+    """
     X = np.asarray(X, dtype=np.float32)
     times = np.asarray([str(t) for t in times])
     if X.ndim != 4 or X.shape[1:] != (17, 13, 4):
@@ -92,7 +96,7 @@ def predict_from_gfs(X, times, static, *, models_dir=None, checkpoints=None, dev
     G = interpolate_gfs(X, grid).astype(np.float32)
     S = build_synoptic_base(X)
     static_ch, dz_dx, dz_dy = build_static_terrain(dem, grid["wrf_lats"], grid["wrf_lons"])
-    rows = np.arange(len(times), dtype=np.int64)
+    rows = np.arange(len(times), dtype=np.int64) if rows is None else np.asarray(rows, dtype=np.int64)
 
     need_adv = any(item["meta"].get("advection", False) for item in checkpoints)
     need_sol = any(item["meta"].get("add_solar", False) for item in checkpoints)
@@ -132,23 +136,21 @@ def predict_from_gfs(X, times, static, *, models_dir=None, checkpoints=None, dev
         es = meta.get("extra_stats")
         extra_stats = (es["e_mu"], es["e_sd"]) if es is not None else None
 
-        xl, xs = assemble_features(
-            rows, G, X, S, ctx, static_ch, dz_dx, dz_dy, stats,
-            arch=meta["arch"], extra_ctx=extra_ctx, extra_stats=extra_stats,
-        )
-        xl_t = torch.from_numpy(xl)
-        xs_t = torch.from_numpy(xs)
         outs = []
         with torch.no_grad():
             for b in range(0, len(rows), batch_size):
-                o = model(xl_t[b : b + batch_size].to(dev), xs_t[b : b + batch_size].to(dev)).float().cpu().numpy()
+                xl, xs = assemble_features(
+                    rows[b : b + batch_size], G, X, S, ctx, static_ch, dz_dx, dz_dy, stats,
+                    arch=meta["arch"], extra_ctx=extra_ctx, extra_stats=extra_stats,
+                )
+                o = model(torch.from_numpy(xl).to(dev), torch.from_numpy(xs).to(dev)).float().cpu().numpy()
                 outs.append(o)
         out = np.concatenate(outs, axis=0)
         wa = float(meta.get("wind_anchor", 1.0))
         alpha = np.array([1.0, 1.0, wa, wa], dtype=np.float32)
         bias = meta["stats"]["bias"]
         rsd = meta["rsd"]
-        pred = alpha * G + bias[ctx["utc"]] + out.transpose(0, 2, 3, 1) * rsd
+        pred = alpha * G[rows] + bias[ctx["utc"][rows]] + out.transpose(0, 2, 3, 1) * rsd
         pred[..., 0] = np.clip(pred[..., 0], 0.0, 100.0)
         preds.append(pred.astype(np.float64))
 

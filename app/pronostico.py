@@ -55,10 +55,12 @@ def dias_lima(horas_utc):
 # ---------- GFS ----------
 
 def obtener_gfs():
-    """(X, times, fuente). X (N,17,13,4) desde la hora actual en adelante; fuente 'open-meteo' o 'cache'."""
+    """(X, times, fuente, desde). X (N,17,13,4) incluye horas pasadas de contexto para el modelo;
+    desde = índice de la hora actual. fuente 'open-meteo', 'cache' o 'cache_vieja'."""
     SALIDAS.mkdir(exist_ok=True)
+    pasado = modelo.CONTEXTO_PASADO_H if modelo.usa_modelo_real() else 0
     try:
-        X, t = get_gfs_forecast(forecast_hours=HORAS_PRONOSTICO, past_hours=0,
+        X, t = get_gfs_forecast(forecast_hours=HORAS_PRONOSTICO, past_hours=pasado,
                                 cache_path=str(CACHE_GFS), cache_max_age_h=CACHE_HORAS)
         fuente = "open-meteo"
     except Exception as e:  # sin internet o límite de la API: última caché disponible
@@ -73,7 +75,7 @@ def obtener_gfs():
         desde = 0
         if fuente == "cache" and len(t) and t[0] < ahora:
             fuente = "cache_vieja"           # la interfaz avisa que incluye horas que ya pasaron
-    return X[desde:], t[desde:], fuente
+    return X, t, fuente, desde
 
 
 # ---------- armado del JSON (compartido con generar_ejemplo.py) ----------
@@ -156,10 +158,10 @@ def campos(Y):
 
 def calcular():
     """Devuelve (respuesta_json, estado_interno) con el pronóstico actual."""
-    X, horas, fuente = obtener_gfs()
-    fino = campos(modelo.predecir(X, horas))
-    grueso = campos(modelo.interpolar_gfs(X))
-    horas = [str(h) for h in horas]
+    X, horas, fuente, desde = obtener_gfs()
+    fino = campos(modelo.predecir(X, horas, desde=desde))
+    grueso = campos(modelo.interpolar_gfs(X[desde:]))
+    horas = [str(h) for h in horas[desde:]]
     respuesta = armar(horas, fino, grueso, emision_utc=horas[0], fuente=fuente, modelo_info=modelo.info())
     respuesta["generado_utc"] = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
     interno = {"fino": fino, "grueso": grueso, "hl": horas_lima(horas), "dia_idx": dias_lima(horas)[1],

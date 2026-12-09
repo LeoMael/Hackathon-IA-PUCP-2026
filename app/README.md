@@ -84,7 +84,7 @@ app/
 ├── README.md            ← este archivo
 ├── servidor.py          ← FastAPI: API + archivos de web/ (python app/servidor.py)
 ├── pronostico.py        ← GFS → modelo → riesgo (3 km y GFS) → JSON; armar() también lo usa generar_ejemplo.py
-├── modelo.py            ← predecir() e info(); hoy con sustituto PROVISIONAL (ver abajo)
+├── modelo.py            ← predecir() e info(): ensamble de 3 U-Net de models/ (o el provisional si no hay torch)
 ├── grilla.py            ← lat/lon/relieve de 3 km: data/static.npz o, si no está, grilla.json
 ├── grilla.json          ← copia pequeña de la grilla y el DEM (17 KB) para correr sin data/
 ├── riesgo.py            ← rachas favorables, niveles, horas dudosas, franjas calmas
@@ -122,12 +122,17 @@ def predecir(X: np.ndarray, times: np.ndarray) -> np.ndarray:
 
 Recibe la **secuencia completa** (no ventanas sueltas), porque el modelo final puede usar la evolución temporal. Si el modelo usa ventanas `[t-2, t-1, t]`, las arma internamente con `make_windows`. `riesgo.py` y la interfaz no saben qué modelo hay detrás: cambiar de modelo solo toca este archivo.
 
-⚠️ **Pendiente (bloqueante):** hoy no hay pesos en `models/`. Mientras tanto `modelo.py` usa un **sustituto provisional** (GFS interpolado bilineal + corrección de temperatura de −6,5 K/km respecto del relieve suavizado a ~27 km). `info()` lo marca como `provisional` y la interfaz muestra el aviso "MODELO PROVISIONAL". **Antes de entregar** hay que poner los pesos de la submission final en `models/modelo_producto.pt` (o `ROYA_PESOS=/ruta`) e implementar la carga en `predecir()`; con pesos presentes, `info()` devuelve archivo y SHA-256.
+**Modelo conectado (9 dic 2026):** `modelo.py` carga las redes de `models/*.pt` con `models/inference.py`
+(ensamble de 3 U-Net: ConvNeXt `cnxt_s32`, Dual `dual_s22` y Classic `classic_s13`, entrenadas con toda la
+data oficial; son la familia de redes de E270/E276, que dio 0,52456 en Kaggle). Las redes usan como contexto
+el GFS de las **72 h previas** y las 24 h siguientes, por eso `pronostico.py` pide `past_hours=72` y predice
+solo desde la hora actual. En CPU tarda ~12 s para 122 h. `train/cross_attn_unet.py` (features de advección)
+se reconstruyó porque no estaba en el repo; con la convención usada las redes reproducen junio de 2024
+(RMSE RH 4,0 · T 0,51 · U 0,84 · V 0,71, dentro de la muestra de entrenamiento).
 
-Paso a paso para conectar el modelo final:
-1. Guardar los pesos en `models/` y anotar en `models/README.md` qué submission de Kaggle son.
-2. En `modelo.py`, cargar el modelo una sola vez (`lru_cache`) y aplicar la misma normalización y las mismas ventanas que en el entrenamiento.
-3. Devolver `(N, 70, 35, 4)` con fila 0 = sur, T en K. Verificar con `python app/pronostico.py`: los niveles 3 km y GFS deberían diferir más que con el sustituto.
+Requiere `torch` (ver `app/requirements-modelo.txt`). Sin torch, sin pesos o con `ROYA_MODELO=provisional`
+usa el **sustituto provisional** (GFS interpolado + corrección de temperatura por altura) y la interfaz lo avisa.
+**Ojo con la memoria:** con torch el servidor usa ~0,9–1,1 GB de RAM; el plan gratuito de Render (512 MB) no alcanza.
 
 ### Contrato de `/api/pronostico`
 

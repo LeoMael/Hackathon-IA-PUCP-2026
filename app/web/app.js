@@ -852,7 +852,7 @@
     document.getElementById("validacion-cuerpo").innerHTML = `
       <h3>Modelo en uso</h3>
       ${m && m.referencia_wrf ? `<p><b>Caso histórico.</b> ${esc(m.descripcion)}</p>`
-          : m && !m.provisional ? `<p>Pesos: <code>${esc(m.archivo)}</code><br>SHA-256: <code style="font-size:11px">${esc(m.sha256)}</code></p>`
+          : m && !m.provisional ? `<p>${esc(m.descripcion || "")}</p><p>Pesos: <code>${esc(m.archivo)}</code><br>SHA-256: <code style="font-size:11px">${esc(m.sha256)}</code></p>`
           : m ? `<p><b>Modelo provisional.</b> ${esc(m.descripcion)}</p>`
           : `<p><b>Sin modelo conectado.</b> Esta pantalla usa datos sintéticos de ejemplo.</p>`}
       <h3>¿El GFS cambia la decisión? (data oficial, feb–jun 2024)</h3>

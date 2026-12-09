@@ -7,16 +7,16 @@
 
     info() -> dict que la interfaz muestra en "Validación y límites".
 
-MODELO REAL: cuando exista el archivo de pesos de la submission final (models/, ver models/README.md),
-se implementa `_cargar_real()` / `_predecir_real()` y `info()` devuelve archivo + SHA-256.
+MODELO REAL: las redes guardadas en models/*.pt (ensamble de 3 U-Net del equipo: ConvNeXt, Dual y
+Classic, entrenadas con toda la data oficial; son la familia de redes de E270/E276). Se cargan con
+models/inference.py y usan como contexto el GFS de las 72 h previas y las 24 h siguientes a cada hora.
 
-MIENTRAS TANTO, sustituto PROVISIONAL (no es el modelo de Kaggle): interpolación bilineal del GFS a la
-grilla de 3 km y corrección de la temperatura por altura (-6,5 K/km respecto del relieve suavizado a ~27 km).
-La humedad no se corrige: por eso, con el sustituto, 3 km y GFS casi no se diferencian en el riesgo.
-La interfaz lo indica con un aviso; no presentar sus resultados como los del modelo.
+Si no hay pesos o falta torch (o ROYA_MODELO=provisional), se usa el sustituto PROVISIONAL: interpolación
+bilineal del GFS a 3 km y corrección de la temperatura por altura (-6,5 K/km). La interfaz lo indica.
 """
 import hashlib
 import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -27,7 +27,8 @@ from scipy.ndimage import uniform_filter
 from grilla import cargar_grilla
 
 RAIZ = Path(__file__).resolve().parent.parent
-PESOS = Path(os.environ.get("ROYA_PESOS", RAIZ / "models" / "modelo_producto.pt"))
+MODELOS = Path(os.environ.get("ROYA_MODELOS", RAIZ / "models"))
+CONTEXTO_PASADO_H = 72   # horas de GFS previas que necesitan las redes
 LAPSE_K_POR_M = -0.0065
 
 
@@ -58,10 +59,46 @@ def _predecir_provisional(X):
     return Y
 
 
-def predecir(X, times):
-    if PESOS.exists():
-        raise NotImplementedError(f"Hay pesos en {PESOS}, pero falta conectar el modelo real en modelo.py.")
-    return _predecir_provisional(np.asarray(X, dtype=np.float32))
+def _pesos():
+    return sorted(MODELOS.glob("*.pt"))
+
+
+@lru_cache(maxsize=1)
+def _real():
+    """Carga las redes una sola vez. None si no hay pesos, falta torch o se pidió el provisional."""
+    if os.environ.get("ROYA_MODELO") == "provisional" or not _pesos():
+        return None
+    try:
+        if str(RAIZ) not in sys.path:
+            sys.path.insert(0, str(RAIZ))
+        import torch
+        torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+        from models.inference import load_checkpoints, predict_from_gfs
+    except ImportError as e:
+        print(f"Modelo real no disponible ({e}); se usa el provisional.", flush=True)
+        return None
+    g = cargar_grilla()
+    static = {"wrf_lats": g["lats"], "wrf_lons": g["lons"], "gfs_lats": g["gfs_lats"],
+              "gfs_lons": g["gfs_lons"], "dem": g["dem"]}
+    grid = {k: static[k] for k in ("wrf_lats", "wrf_lons", "gfs_lats", "gfs_lons")}
+    ckpts = load_checkpoints(models_dir=MODELOS, static=grid, device="cpu")
+    return predict_from_gfs, static, ckpts
+
+
+def usa_modelo_real():
+    return _real() is not None
+
+
+def predecir(X, times, desde=0):
+    """Predice las horas X[desde:]; las anteriores (y todas las siguientes) sirven de contexto."""
+    X = np.asarray(X, dtype=np.float32)
+    real = _real()
+    if real is None:
+        return _predecir_provisional(X[desde:])
+    predict_from_gfs, static, ckpts = real
+    filas = np.arange(desde, len(X))
+    return predict_from_gfs(X, [str(t) for t in times], static, checkpoints=ckpts, device="cpu",
+                            batch_size=16, rows=filas)
 
 
 def _sha256(path):
@@ -72,9 +109,16 @@ def _sha256(path):
     return h.hexdigest()
 
 
+@lru_cache(maxsize=1)
 def info():
-    if PESOS.exists():
-        return {"provisional": False, "archivo": PESOS.name, "sha256": _sha256(PESOS)}
+    if usa_modelo_real():
+        pesos = _pesos()
+        return {"provisional": False,
+                "archivo": ", ".join(p.name for p in pesos),
+                "sha256": " · ".join(f"{p.name}: {_sha256(p)[:16]}…" for p in pesos),
+                "descripcion": "Ensamble de 3 redes U-Net del equipo (ConvNeXt, Dual y Classic), entrenadas con "
+                               "la data oficial de la competencia; es la familia de redes del modelo final "
+                               "E270/E276 (0,52456 en Kaggle). Corre sobre el GFS actual en CPU."}
     return {"provisional": True, "archivo": None, "sha256": None,
             "descripcion": "Sustituto provisional: GFS interpolado a 3 km + corrección de temperatura por altura. "
                            "No es el modelo de la submission de Kaggle."}
