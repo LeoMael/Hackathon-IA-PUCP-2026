@@ -1054,12 +1054,24 @@
     }
     try {
       const r = await fetch("/api/pronostico", { cache: "no-store" });
+      if (r.status === 503) esperarPronostico();
       if (!r.ok) throw new Error(r.status);
       estado.guardado = r.headers.get("X-Roya-Guardado") === "1";
       return await r.json();
     } catch {
       return window.DATOS_EJEMPLO;
     }
+  }
+
+  /* El servidor aún prepara el pronóstico (primera descarga tras un reinicio): se muestra el ejemplo
+     y se recarga sola cuando el pronóstico real está listo. */
+  function esperarPronostico() {
+    const t = setInterval(async () => {
+      try {
+        const e = await (await fetch("/api/estado", { cache: "no-store" })).json();
+        if (e.listo) { clearInterval(t); location.reload(); }
+      } catch { /* sin conexión: se reintenta */ }
+    }, 30000);
   }
 
   /* Capa 2 · contexto macro: avisos regionales vigentes de SENAMHI (fuente externa, no modelada a 3 km). */

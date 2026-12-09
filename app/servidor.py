@@ -74,21 +74,24 @@ def _recalcular():
 def _actual():
     """Pronóstico en memoria. Solo la primera carga espera la descarga; después, cuando pasa REFRESCO_S,
     se recalcula en segundo plano y mientras tanto se sigue sirviendo el pronóstico anterior."""
-    if _estado["respuesta"] is None:
-        _recalcular()
-        if _estado["respuesta"] is None:
-            raise HTTPException(503, f"Pronóstico no disponible: {_estado['error']}")
+    if _estado["respuesta"] is None:   # aún no hay pronóstico: lo prepara el hilo de _precalentar
+        raise HTTPException(503, f"Preparando el pronóstico de hoy. {_estado['error'] or ''}".strip())
     elif time.time() - _estado["calculado"] > REFRESCO_S and not _estado["refrescando"]:
         _estado["refrescando"] = True
         threading.Thread(target=_recalcular, daemon=True).start()
     return _estado["respuesta"], _estado["interno"]
 
 
+REINTENTO_S = 300   # si Open-Meteo falla o limita las llamadas, se reintenta cada 5 min
+
+
 def _precalentar():
-    try:
-        _actual()
-    except HTTPException:
-        pass  # se reintenta en la primera petición
+    """Primera descarga en segundo plano; reintenta hasta lograrla sin bloquear ninguna petición."""
+    while _estado["respuesta"] is None:
+        _recalcular()
+        if _estado["respuesta"] is None:
+            print(f"Pronóstico no disponible ({_estado['error']}); reintento en {REINTENTO_S} s.", flush=True)
+            time.sleep(REINTENTO_S)
 
 
 @asynccontextmanager
